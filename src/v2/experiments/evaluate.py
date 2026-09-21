@@ -1,0 +1,235 @@
+"""
+evaluate.py —— 评估 v2 模型的独立评估脚本。
+
+用法：
+    python -m experiments.evaluate_v2 --checkpoint train_v2_qmix_fix1/best.pt --num_episodes 20
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+
+import numpy as np
+import torch
+
+SRC = Path(__file__).resolve().parents[2]
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from v2.environments.disaster_sim import DisasterSim
+from v2.algorithms.marl_layer import MARLLayer, MARLConfig
+from v2.algorithms.wqmix_layer import WQMIXLayer, WQMIXConfig
+from v2.algorithms.qplex_layer import QPLEXLayer, QPLEXConfig
+from v2.algorithms.egt_layer import EGTLayer, EGTConfig
+from v2.utils.env_spec import ACTION_DIM, DEFAULT_OBS_SPEC
+from v2.utils.config import TrainingConfig
+
+STATE_DIM = 12
+
+#: 算法注册表（与 sota_train.py 一致）
+ALGO_REGISTRY = {
+    "qmix": (MARLLayer, MARLConfig),
+    "wqmix": (WQMIXLayer, WQMIXConfig),
+    "qplex": (QPLEXLayer, QPLEXConfig),
+}
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("evaluate_v2")
+
+
+def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
+         num_agents: int = 10, num_casualties: int = 50,
+         max_steps: int = 1200, greedy: bool = True, no_mask: bool = False,
+         eval_eps: float = 0.0, functional_mask: bool = False, no_noise: bool = False):
+    """加载 checkpoint 并运行 num_episodes 集评估。"""
+    # 1. 加载 checkpoint
+    blob = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    marl_state = blob["marl_state"]
+    ep_saved = blob.get("episode", "?")
+    rr_saved = blob.get("rescue_rate", "?")
+    logger.info(f"loaded checkpoint @ ep={ep_saved}, saved RR={rr_saved}")
+
+    # 2. 创建 MARL 层（完整加载 config，包括 Noisy DQN / 角色分配 / P2 P3 参数）
+    # 根据 checkpoint 的 algo 字段选择对应的 Layer/Config（修复 QPLEX 加载失败）
+    algo = blob.get("algo", "qmix")
+    if algo not in ALGO_REGISTRY:
+        logger.warning(f"unknown algo='{algo}', fallback to 'qmix'")
+        algo = "qmix"
+    LayerCls, ConfigCls = ALGO_REGISTRY[algo]
+
+    cfg_dict = marl_state.get("config", {})
+    marl_cfg = ConfigCls(
+        hidden_dim=cfg_dict.get("hidden_dim", 64),
+        learning_rate=cfg_dict.get("learning_rate", 1e-3),
+        gamma=cfg_dict.get("gamma", 0.99),
+        eps_start=0.0,
+        eps_end=0.0,
+        noisy_std_init=cfg_dict.get("noisy_std_init", 0.5),
+        role_bias_scale=cfg_dict.get("role_bias_scale", 1.0),
+        fixed_role_assignment=cfg_dict.get("fixed_role_assignment", True),
+        use_action_mask=False if no_mask else cfg_dict.get("use_action_mask", True),
+        # P2: 噪声衰减（评估时不再衰减，但保留参数以保持 config 一致性）
+        noisy_std_decay=cfg_dict.get("noisy_std_decay", 0.9995),
+        noisy_std_min=cfg_dict.get("noisy_std_min", 0.1),
+        # P3: 动态掩码（评估时也启用，保持训练-评估一致）
+        use_dynamic_mask=cfg_dict.get("use_dynamic_mask", True),
+        dynamic_refill_threshold=cfg_dict.get("dynamic_refill_threshold", 0.2),
+        # 方向 C: 功能分化掩码（评估时与训练保持一致，命令行参数可覆盖）
+        use_functional_mask=functional_mask or cfg_dict.get("use_functional_mask", False),
+        # G2: 角色独立 Q-head
+        use_role_heads=cfg_dict.get("use_role_heads", False),
+        num_roles=cfg_dict.get("num_roles", 3),
+    )
+    marl = LayerCls(
+        obs_dim=DEFAULT_OBS_SPEC.dim,
+        action_dim=ACTION_DIM,
+        num_agents=num_agents,
+        config=marl_cfg,
+        state_dim=STATE_DIM,
+    )
+    marl.load_state_dict(marl_state)
+    logger.info(f"model loaded (algo={algo}): obs_dim={DEFAULT_OBS_SPEC.dim}, action_dim={ACTION_DIM}, "
+                f"num_agents={num_agents}, state_dim={STATE_DIM}")
+
+    # 3. EGT 层
+    egt_state = blob.get("egt_state", {})
+    egt = EGTLayer(EGTConfig())
+    if egt_state:
+        egt.p = np.array(egt_state.get("p", [1/3, 1/3, 1/3]), dtype=np.float32)
+
+    # 4. 运行评估
+    rr_list = []
+    dr_list = []
+    rew_list = []
+    steps_list = []
+
+    for i in range(num_episodes):
+        env = DisasterSim(
+            seed=seed + i,
+            num_agents=num_agents,
+            num_casualties=num_casualties,
+            max_steps=max_steps,
+        )
+        env.egt_signal_fn = egt.get_signal
+        env.egt_lambda_fn = egt.get_lambda
+
+        obs_dict, info = env.reset()
+        egt.reset()
+        ep_rew = 0.0
+        ep_steps = 0
+
+        for step in range(max_steps):
+            # eval_eps > 0 时用 ε-greedy（greedy=False, eps=eval_eps）
+            # eval_eps = 0 时用纯 greedy
+            # 方向 C2: no_noise=True 时关闭 Noisy DQN 噪声重采样
+            if eval_eps > 0:
+                actions = marl.select_actions(obs_dict, greedy=False, eps=eval_eps, use_noise=not no_noise)
+            else:
+                actions = marl.select_actions(obs_dict, greedy=greedy, use_noise=not no_noise)
+            next_obs_dict, reward_dict, terminated, truncated, info = env.step(actions)
+            ep_steps += 1
+            per_agent_rew = np.mean([reward_dict.get(a, 0.0) for a in range(num_agents)])
+            ep_rew += per_agent_rew
+            obs_dict = next_obs_dict
+            if terminated or truncated:
+                break
+
+        rescued = env.statistics["total_rescued"]
+        deaths = env.statistics["total_deaths"]
+        rr = rescued / max(1, num_casualties)
+        dr = deaths / max(1, num_casualties)
+
+        # I4: EGT 每 episode 更新一次（与训练保持一致）
+        ep_gini = env._compute_area_gini()
+        egt.update_episode(rescue_rate=rr, gini=ep_gini)
+        rr_list.append(rr)
+        dr_list.append(dr)
+        rew_list.append(ep_rew)
+        steps_list.append(ep_steps)
+
+        if (i + 1) % 5 == 0 or i == num_episodes - 1:
+            logger.info(
+                f"[{i+1}/{num_episodes}] RR={rr:.2%} DR={dr:.2%} "
+                f"steps={ep_steps} rew={ep_rew:.1f}"
+            )
+
+    # 5. 汇总
+    rr_mean = float(np.mean(rr_list))
+    rr_std = float(np.std(rr_list))
+    dr_mean = float(np.mean(dr_list))
+    rew_mean = float(np.mean(rew_list))
+    steps_mean = float(np.mean(steps_list))
+
+    logger.info("=" * 60)
+    logger.info(f"Evaluation Summary (n={num_episodes})")
+    logger.info(f"  Rescue Rate:  {rr_mean:.2%} ± {rr_std:.2%}")
+    logger.info(f"  Death Rate:   {dr_mean:.2%}")
+    logger.info(f"  Avg Reward:   {rew_mean:.1f}")
+    logger.info(f"  Avg Steps:    {steps_mean:.0f}")
+    logger.info(f"  Best RR:      {max(rr_list):.2%}")
+    logger.info(f"  Worst RR:     {min(rr_list):.2%}")
+    logger.info("=" * 60)
+
+    result = {
+        "checkpoint": str(checkpoint_path),
+        "num_episodes": num_episodes,
+        "num_agents": num_agents,
+        "num_casualties": num_casualties,
+        "max_steps": max_steps,
+        "greedy": greedy,
+        "rr_mean": round(rr_mean, 4),
+        "rr_std": round(rr_std, 4),
+        "dr_mean": round(dr_mean, 4),
+        "rew_mean": round(rew_mean, 2),
+        "steps_mean": round(steps_mean, 1),
+        "best_rr": round(max(rr_list), 4),
+        "worst_rr": round(min(rr_list), 4),
+    }
+    return result
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--checkpoint", type=str, required=True, help="checkpoint path")
+    p.add_argument("--num_episodes", type=int, default=20)
+    p.add_argument("--seed", type=int, default=1000)
+    p.add_argument("--num_agents", type=int, default=10)
+    p.add_argument("--num_casualties", type=int, default=50)
+    p.add_argument("--max_steps", type=int, default=1200)
+    p.add_argument("--no_greedy", action="store_true", help="使用 ε-greedy 而非 greedy")
+    p.add_argument("--no_mask", action="store_true", help="关闭动作掩码评估")
+    p.add_argument("--eps", type=float, default=0.0, help="评估时 ε-greedy 的 eps（0=纯 greedy）")
+    p.add_argument("--functional_mask", action="store_true", help="方向 C: 启用功能分化掩码")
+    p.add_argument("--no_noise", action="store_true", help="方向 C2: 关闭 Noisy DQN 噪声重采样")
+    args = p.parse_args()
+
+    result = evaluate(
+        checkpoint_path=Path(args.checkpoint),
+        num_episodes=args.num_episodes,
+        seed=args.seed,
+        num_agents=args.num_agents,
+        num_casualties=args.num_casualties,
+        max_steps=args.max_steps,
+        greedy=not args.no_greedy,
+        no_mask=args.no_mask,
+        eval_eps=args.eps,
+        functional_mask=args.functional_mask,
+        no_noise=args.no_noise,
+    )
+
+    out_name = "eval_eps_greedy.json" if args.no_greedy else "eval_greedy.json"
+    out_path = Path(args.checkpoint).parent / out_name
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(result, f, ensure_ascii=False, indent=2)
+    logger.info(f"result saved -> {out_path}")
+
+
+if __name__ == "__main__":
+    main()

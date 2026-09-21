@@ -1,0 +1,53 @@
+﻿# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+dist/
+build/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Model checkpoints and logs
+*.pt
+*.pth
+*.log
+*.err
+
+# Training output directories
+train_v2_*/
+*_results/
+src/*_results/
+src/*/*_results/
+src/train_v2_*/
+analysis_action_dist/
+batch_action_dist*/
+release/
+
+# IDE and tools
+.trae/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Pytest cache
+.pytest_cache/
+**/.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Temporary files
+*.tmp
+*.bak
+*.old

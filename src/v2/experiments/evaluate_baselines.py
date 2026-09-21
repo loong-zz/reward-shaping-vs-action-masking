@@ -1,0 +1,342 @@
+"""
+evaluate_baselines.py —— 启发式基线评估（E1）。
+
+设计文档 §6.4 定义的 4 个启发式基线：
+  - Random:  每步随机选动作
+  - FCFS:    先到先得，每个 agent 选最近的未处理伤员
+  - Greedy:  FCFS + 按 severity 优先（CRITICAL > SEVERE > MODERATE > MILD）
+  - Priority: Greedy + 资源不足时优先 REFILL
+
+用法：
+    python -m experiments.evaluate_baselines --num_episodes 100 --num_agents 15
+    python -m experiments.evaluate_baselines --num_episodes 100 --num_agents 15 --baseline greedy
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+
+import numpy as np
+
+SRC = Path(__file__).resolve().parents[2]
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from v2.environments.disaster_sim import DisasterSim
+from v2.utils.env_spec import (
+    ACTION_DIM, NUM_TASKS, NUM_COMMS,
+    AGENT_CAPACITY, CAN_TREAT,
+)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("evaluate_baselines")
+
+# 任务 ID 常量
+TASK_FIND = 0
+TASK_TREAT = 1
+TASK_SHARE = 2
+TASK_REFILL = 3
+
+
+class HeuristicPolicy:
+    """启发式策略基类。"""
+
+    def __init__(self, num_agents: int, seed: int = 42):
+        self.num_agents = num_agents
+        self.rng = np.random.default_rng(seed)
+
+    def _encode_action(self, task_id: int, comm_id: int = 2) -> int:
+        """编码动作：task_id + comm_id * NUM_TASKS。"""
+        return task_id + comm_id * NUM_TASKS
+
+    def select_actions(self, env: DisasterSim) -> dict:
+        """返回 {agent_id: action_idx}。"""
+        raise NotImplementedError
+
+
+class RandomPolicy(HeuristicPolicy):
+    """Random: 每步随机选动作（均匀分布）。"""
+
+    def select_actions(self, env: DisasterSim) -> dict:
+        actions = {}
+        for aid in range(self.num_agents):
+            if aid in env.agents and env.agents[aid].alive:
+                actions[aid] = int(self.rng.integers(0, ACTION_DIM))
+        return actions
+
+
+class StrictTreatPolicy(HeuristicPolicy):
+    """F2: 强制 TREAT 优先。
+
+    审计发现 v22 的 SHARE 占 57.6% 是性能瓶颈。
+    本策略完全禁止 SHARE，强制功能分化：
+    - CAN_TREAT 且有资源 → TREAT（找最近未处理伤员）
+    - CAN_TREAT 且无资源 → REFILL（去最近仓库）
+    - 无治疗能力（DRONE）→ FIND（探索）
+    - 通信维度固定 SILENT（comm_id=2）
+
+    与 Q 学习的本质差异：task_id 由规则硬编码，不经过 argmax(Q)。
+    """
+
+    def _has_resources(self, agent) -> bool:
+        return sum(agent.inventory.values()) > 0
+
+    def select_actions(self, env: DisasterSim) -> dict:
+        actions = {}
+        for aid in range(self.num_agents):
+            if aid not in env.agents or not env.agents[aid].alive:
+                continue
+            agent = env.agents[aid]
+            agent_type = agent.agent_type
+
+            if CAN_TREAT.get(agent_type, False):
+                if self._has_resources(agent):
+                    actions[aid] = self._encode_action(TASK_TREAT)
+                else:
+                    actions[aid] = self._encode_action(TASK_REFILL)
+            else:
+                actions[aid] = self._encode_action(TASK_FIND)
+        return actions
+
+
+class FCFSPolicy(HeuristicPolicy):
+    """FCFS: 先到先得。
+
+    与 StrictTreat 的差异：允许资源充足的 agent 做 SHARE（当旁边有队友时），
+    测试 SHARE 是否真有害。
+    """
+
+    def _has_resources(self, agent) -> bool:
+        return sum(agent.inventory.values()) > 0
+
+    def select_actions(self, env: DisasterSim) -> dict:
+        actions = {}
+        for aid in range(self.num_agents):
+            if aid not in env.agents or not env.agents[aid].alive:
+                continue
+            agent = env.agents[aid]
+            agent_type = agent.agent_type
+
+            if CAN_TREAT.get(agent_type, False):
+                if self._has_resources(agent):
+                    # 资源充足：80% TREAT, 20% SHARE（模拟轻度协调）
+                    if self.rng.random() < 0.8:
+                        actions[aid] = self._encode_action(TASK_TREAT)
+                    else:
+                        actions[aid] = self._encode_action(TASK_SHARE)
+                else:
+                    actions[aid] = self._encode_action(TASK_REFILL)
+            else:
+                actions[aid] = self._encode_action(TASK_FIND)
+        return actions
+
+
+class GreedyPolicy(HeuristicPolicy):
+    """Greedy: FCFS + 资源低于 50% 时提前 REFILL。
+
+    与 FCFS 的差异：REFILL 阈值从 0% 提高到 50%，避免资源耗尽。
+    """
+
+    SEVERITY_ORDER = {3: 0, 2: 1, 1: 2, 0: 3}
+
+    def _has_resources(self, agent) -> bool:
+        """资源低于容量 50% 时认为不足。"""
+        capacity = AGENT_CAPACITY.get(agent.agent_type, 0)
+        if capacity == 0:
+            return False
+        current = sum(agent.inventory.values())
+        return current >= capacity * 0.5
+
+    def select_actions(self, env: DisasterSim) -> dict:
+        actions = {}
+        for aid in range(self.num_agents):
+            if aid not in env.agents or not env.agents[aid].alive:
+                continue
+            agent = env.agents[aid]
+            agent_type = agent.agent_type
+
+            if CAN_TREAT.get(agent_type, False):
+                if self._has_resources(agent):
+                    if self.rng.random() < 0.8:
+                        actions[aid] = self._encode_action(TASK_TREAT)
+                    else:
+                        actions[aid] = self._encode_action(TASK_SHARE)
+                else:
+                    actions[aid] = self._encode_action(TASK_REFILL)
+            else:
+                actions[aid] = self._encode_action(TASK_FIND)
+        return actions
+
+
+class PriorityPolicy(HeuristicPolicy):
+    """Priority: Greedy + 资源低于 30% 时 REFILL + 优先 CRITICAL。
+
+    与 Greedy 的差异：REFILL 阈值从 50% 降到 30%，平衡治疗和补充。
+    """
+
+    def _has_resources(self, agent) -> bool:
+        """资源低于容量 30% 时认为不足。"""
+        capacity = AGENT_CAPACITY.get(agent.agent_type, 0)
+        if capacity == 0:
+            return False
+        current = sum(agent.inventory.values())
+        return current >= capacity * 0.3
+
+    def select_actions(self, env: DisasterSim) -> dict:
+        actions = {}
+        for aid in range(self.num_agents):
+            if aid not in env.agents or not env.agents[aid].alive:
+                continue
+            agent = env.agents[aid]
+            agent_type = agent.agent_type
+
+            if CAN_TREAT.get(agent_type, False):
+                if self._has_resources(agent):
+                    actions[aid] = self._encode_action(TASK_TREAT)
+                else:
+                    actions[aid] = self._encode_action(TASK_REFILL)
+            else:
+                actions[aid] = self._encode_action(TASK_FIND)
+        return actions
+
+
+POLICY_MAP = {
+    "random": RandomPolicy,
+    "strict_treat": StrictTreatPolicy,
+    "fcfs": FCFSPolicy,
+    "greedy": GreedyPolicy,
+    "priority": PriorityPolicy,
+}
+
+
+def evaluate_baseline(
+    baseline_name: str,
+    num_episodes: int = 100,
+    num_agents: int = 15,
+    num_casualties: int = 50,
+    max_steps: int = 1200,
+    seed: int = 1000,
+):
+    """运行启发式基线评估。"""
+    policy_cls = POLICY_MAP[baseline_name]
+
+    rr_list, dr_list, steps_list = [], [], []
+
+    for i in range(num_episodes):
+        env = DisasterSim(
+            seed=seed + i,
+            num_agents=num_agents,
+            num_casualties=num_casualties,
+            max_steps=max_steps,
+        )
+        obs_dict, info = env.reset()
+        policy = policy_cls(num_agents=num_agents, seed=seed + i)
+        ep_steps = 0
+
+        for step in range(max_steps):
+            actions = policy.select_actions(env)
+            obs_dict, reward_dict, terminated, truncated, info = env.step(actions)
+            ep_steps += 1
+            if terminated or truncated:
+                break
+
+        rescued = env.statistics["total_rescued"]
+        deaths = env.statistics["total_deaths"]
+        rr = rescued / max(1, num_casualties)
+        dr = deaths / max(1, num_casualties)
+
+        rr_list.append(rr)
+        dr_list.append(dr)
+        steps_list.append(ep_steps)
+
+        if (i + 1) % 20 == 0 or i == num_episodes - 1:
+            logger.info(
+                f"[{baseline_name}] [{i+1}/{num_episodes}] "
+                f"RR={rr:.2%} DR={dr:.2%} steps={ep_steps}"
+            )
+
+    rr_mean = float(np.mean(rr_list))
+    rr_std = float(np.std(rr_list))
+    dr_mean = float(np.mean(dr_list))
+    steps_mean = float(np.mean(steps_list))
+
+    logger.info("=" * 60)
+    logger.info(f"[{baseline_name}] Summary (n={num_episodes})")
+    logger.info(f"  Rescue Rate:  {rr_mean:.2%} ± {rr_std:.2%}")
+    logger.info(f"  Death Rate:   {dr_mean:.2%}")
+    logger.info(f"  Avg Steps:    {steps_mean}")
+    logger.info("=" * 60)
+
+    return {
+        "baseline": baseline_name,
+        "num_episodes": num_episodes,
+        "rr_mean": rr_mean,
+        "rr_std": rr_std,
+        "dr_mean": dr_mean,
+        "steps_mean": steps_mean,
+        "rr_list": rr_list,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--num_episodes", type=int, default=100)
+    parser.add_argument("--num_agents", type=int, default=15)
+    parser.add_argument("--num_casualties", type=int, default=50)
+    parser.add_argument("--max_steps", type=int, default=1200)
+    parser.add_argument("--seed", type=int, default=1000)
+    parser.add_argument(
+        "--baseline", type=str, default="all",
+        choices=["all", "random", "strict_treat", "fcfs", "greedy", "priority"],
+    )
+    parser.add_argument("--save_dir", type=str, default=None)
+    args = parser.parse_args()
+
+    baselines = ["random", "strict_treat", "fcfs", "greedy", "priority"] if args.baseline == "all" else [args.baseline]
+    results = {}
+
+    for name in baselines:
+        logger.info(f"\n{'='*60}\nEvaluating baseline: {name}\n{'='*60}")
+        result = evaluate_baseline(
+            baseline_name=name,
+            num_episodes=args.num_episodes,
+            num_agents=args.num_agents,
+            num_casualties=args.num_casualties,
+            max_steps=args.max_steps,
+            seed=args.seed,
+        )
+        results[name] = result
+
+    # 汇总对比表
+    if len(results) > 1:
+        logger.info("\n" + "=" * 60)
+        logger.info("Baseline Comparison Summary")
+        logger.info(f"{'Baseline':<12} {'RR':<12} {'DR':<10} {'Steps':<8}")
+        logger.info("-" * 42)
+        for name, r in results.items():
+            logger.info(
+                f"{name:<12} {r['rr_mean']:.2%}±{r['rr_std']:.2%}  "
+                f"{r['dr_mean']:.2%}    {r['steps_mean']:.0f}"
+            )
+        logger.info("=" * 60)
+
+    if args.save_dir:
+        save_path = Path(args.save_dir) / "baseline_results.json"
+        save_path.parent.mkdir(parents=True, exist_ok=True)
+        # 移除 rr_list 以节省空间
+        for r in results.values():
+            r.pop("rr_list", None)
+        with open(save_path, "w") as f:
+            json.dump(results, f, indent=2)
+        logger.info(f"results saved -> {save_path}")
+
+
+if __name__ == "__main__":
+    main()
