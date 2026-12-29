@@ -1,11 +1,12 @@
 """
 evaluate_baselines.py —— 启发式基线评估（E1）。
 
-设计文档 §6.4 定义的 4 个启发式基线：
-  - Random:  每步随机选动作
-  - FCFS:    先到先得，每个 agent 选最近的未处理伤员
-  - Greedy:  FCFS + 按 severity 优先（CRITICAL > SEVERE > MODERATE > MILD）
-  - Priority: Greedy + 资源不足时优先 REFILL
+设计文档 §6.4 定义的 5 个启发式基线（均不按 severity 排序，目标由环境选择）：
+  - Random:     12 个动作上均匀随机，无 mask、无 EGT
+  - StrictTreat: 有资源时 TREAT，否则 REFILL（无 SHARE）
+  - FCFS:       有资源时 80% TREAT / 20% SHARE，否则 REFILL（阈值 0%）
+  - Greedy:     同 FCFS，但 REFILL 阈值 50%
+  - Priority:   有资源时始终 TREAT（不采样 SHARE），否则 REFILL（阈值 30%）
 
 用法：
     python -m experiments.evaluate_baselines --num_episodes 100 --num_agents 15
