@@ -5,10 +5,10 @@ single-simulator study of a role-based Functional Differentiation Mask (FDM)
 in QMIX for disaster medical resource allocation, together with an
 implementation audit of the experimental pipeline.
 
-This repository contains **no manuscript files**. The reported checkpoints
-were trained before the EGT reset-ordering fix (see "Known protocol notes");
-the released code fixes the ordering and is used for all evaluations reported
-in the paper.
+This repository contains **no manuscript files**. All reported models are
+final-phase-only 200-episode runs (15 agents, 50 casualties, 30×30 grid)
+trained with the released code after the EGT reset-ordering fix; per-run
+training logs and best checkpoints are included under `analysis/models/`.
 
 ## Layout
 
@@ -19,7 +19,7 @@ src/
     environments/     DisasterSim v2
     experiments/      train.py, evaluate.py, evaluate_baselines.py
     utils/            config, env spec, replay buffer, episode reset helper
-    tests/            unit and regression tests (122 tests)
+    tests/            unit and regression tests (124 tests)
   utils/
     fairness.py       Gini coefficient used by the environment
 analysis/
@@ -28,6 +28,7 @@ analysis/
   data/training_summary.json
   data/baseline_results.json
   data/determinism.json
+  models/<run>/       best.pt, training.jsonl and run_meta.json for each run
   results/            generated corrected_stats.json
   figures/            generated figures
 ```
@@ -48,27 +49,32 @@ Run all tests:
 python -m pytest src/v2/tests -q
 ```
 
-Train one FDM-on run (seed 42, 700 episodes):
+Train one FDM-on run (seed 42, final-phase-only 200 episodes):
 
 ```bash
 OMP_NUM_THREADS=1 python -m src.v2.experiments.train \
-  --save_dir train_v2_corrected_fdmon_s42 --seed 42 \
+  --final_phase_only --num_episodes 200 --checkpoint_interval 25 \
+  --save_dir runs_final_phase/fdmon_s42 --seed 42 \
   --functional_mask 1 --fairness_alpha 0.0 --fairness_mode none --egt_mode dynamic
 ```
 
 FDM off uses `--functional_mask 0`; SHARE-fix adds `--fix_share_reward`
-(training-time reward patch only).
+(training-time reward patch only). `--final_phase_only` runs the final
+curriculum phase (15 agents, 50 casualties, lr×1.0, ε 0.2→0.05,
+λ_anchor 0.75) from episode 0 with a fresh network and buffer initialized
+after `set_seed(run seed)`. Same-seed FDM-on/off runs therefore share identical
+initial network weights, environment seeds and exploration RNG state.
 
 Evaluate a checkpoint (greedy; ε-greedy adds `--no_greedy --eps 0.05`):
 
 ```bash
 OMP_NUM_THREADS=1 python -m src.v2.experiments.evaluate \
-  --checkpoint train_v2_corrected_fdmon_s42/best.pt \
+  --checkpoint runs_final_phase/fdmon_s42/best.pt \
   --num_episodes 100 --seed 1000 --model_seed 42 \
   --num_agents 15 --num_casualties 50 --max_steps 1200 \
   --map_size 30 30 --disaster_severity medium --num_depots 3 \
   --lambda_anchor 0.75 \
-  --out reeval/train_v2_corrected_fdmon_s42__greedy.json
+  --out reeval/final_fdmon_s42__greedy.json
 ```
 
 All models—including SHARE-fix—are evaluated under the **original reward**
@@ -106,11 +112,15 @@ under `analysis/figures/`.
 | FDM off + SHARE-fix | 42–46 | `functional_mask=0, fix_share_reward=True` | original |
 | Duplicate FDM on seed 42 | 42 | `functional_mask=1` | determinism check |
 
-All runs use 700 episodes (200/300/200 curriculum), 30×30 grid, 15 agents and
-50 casualties in the final phase, batch size 32, replay capacity 50,000,
-γ = 0.99, and paired seeds. Episode length depends on the mask, so realised
-environment steps and gradient updates differ between FDM on and FDM off;
-`analysis/data/training_summary.json` records the realised exposure.
+All runs are **final-phase-only 200 episodes** (15 agents, 50 casualties,
+30×30 grid, batch size 32, replay capacity 50,000, γ = 0.99), with paired run
+seeds and identical fresh initial weights for FDM on/off. Episode length
+depends on the mask, so realised environment steps and gradient updates differ
+between FDM on and FDM off; `analysis/data/training_summary.json` records the
+realised exposure for each run. Earlier 700-episode curriculum runs (in which
+the network and buffer were reset at each agent-count phase switch, leaving
+only the last 200 episodes for the final model) are superseded and not used in
+any reported statistic.
 
 ## Implementation notes
 
@@ -131,20 +141,30 @@ environment steps and gradient updates differ between FDM on and FDM off;
   intervention, not a SHARE-removal component ablation. Evaluation under the
   original reward shows the policy still performs many unnecessary transfers.
 - **Metadata:** training logs record seed, grid, max steps, mask/reward flags,
-  per-episode and cumulative TD updates; checkpoints carry `run_meta`;
-  evaluation JSON records seed/model seed/reward mode/process counts.
+  per-episode and cumulative TD updates; `run_meta.json` and checkpoints carry
+  the curriculum mode, effective phase definition and initialisation seed;
+  evaluation JSON records seed/model seed/reward mode/process counts and the
+  mask flags (`use_action_mask`, `use_functional_mask`, `use_dynamic_mask`).
+- **Heuristic baselines:** `random` is uniform; `strict_treat` treats when
+  resourced else refills (no SHARE); `fcfs` treats with 20% SHARE when
+  resourced else refills; `greedy` and `priority` use the same rule with
+  REFILL thresholds of 50% and 30% of capacity. None of them uses a severity
+  ranking; the legacy names `greedy`/`priority` are kept for continuity.
+  Targets (nearest casualty/depot) are selected by the environment.
 
 ## Known protocol notes
 
-1. The 25 reported checkpoints were trained with the earlier reset ordering
-   (`env.reset()` before `egt.reset()`); the first observation of each episode
-   therefore used the previous episode's evolved EGT state. The released code
-   fixes the ordering and all reported evaluations use the corrected ordering,
-   but the checkpoints were not retrained.
-2. The reported FDM on/off contrast shares the same 700-episode budget and
-   paired seeds, but not the same realised environment steps or gradient
-   updates (episode length depends on the mask). It is reported as a
-   comparative, not a fixed-budget, ablation.
+1. All reported checkpoints are **final-phase-only 200-episode runs** trained
+   from a fresh network and buffer at episode 0 with `set_seed(run seed)`.
+   Same-seed FDM on/off runs therefore share initial network weights,
+   environment seeds and exploration RNG state. The contrast is still a
+   composite mask effect: realised environment steps and gradient updates
+   differ because episode length depends on the mask (about 3.4× more steps
+   for FDM off).
+2. Earlier 700-episode curriculum runs are superseded: `train.py` rebuilt the
+   network and buffer at the 5→8 and 8→15 agent phase switches, so their final
+   model had effectively trained only on the last 200 episodes and did not
+   share initial weights across masks.
 3. No component ablation, fixed-budget sensitivity experiment, pure mask-free
    learned baseline or second algorithm/simulator was run.
 

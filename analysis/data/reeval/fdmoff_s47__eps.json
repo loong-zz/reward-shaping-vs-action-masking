@@ -1,0 +1,45 @@
+{
+  "checkpoint": "runs_final_phase/fdmoff_s47/best.pt",
+  "num_episodes": 100,
+  "seed": 1000,
+  "model_seed": 42,
+  "eval_episode_seeds": [
+    1000,
+    1099
+  ],
+  "num_agents": 15,
+  "num_casualties": 50,
+  "max_steps": 1200,
+  "map_size": [
+    30,
+    30
+  ],
+  "disaster_severity": "medium",
+  "num_depots": 3,
+  "lambda_anchor": 0.75,
+  "fix_share_reward": false,
+  "use_action_mask": true,
+  "use_functional_mask": false,
+  "use_dynamic_mask": true,
+  "algo": "qmix",
+  "checkpoint_episode": 200,
+  "eval_eps": 0.05,
+  "greedy": false,
+  "rr_mean": 0.57,
+  "rr_std": 0.1577,
+  "dr_mean": 0.43,
+  "rew_mean": 251.52,
+  "steps_mean": 554.7,
+  "reward_per_step_mean": 0.4534,
+  "shares_mean": 1759.71,
+  "unnecessary_shares_mean": 1757.32,
+  "share_reward_mean": 3519.42,
+  "action_fractions": {
+    "find": 0.0695,
+    "treat": 0.1916,
+    "share": 0.5751,
+    "refill": 0.1639
+  },
+  "best_rr": 0.92,
+  "worst_rr": 0.16
+}

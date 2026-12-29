@@ -62,6 +62,21 @@ def set_seed(seed: int):
     torch.manual_seed(seed)
 
 
+def resolve_curriculum(cfg: TrainingConfig, final_phase_only: bool = False) -> list:
+    """返回本次运行实际使用的课程阶段列表。
+
+    final_phase_only=True 时只保留最后一个课程阶段，并把其 end_episode 设为
+    cfg.num_episodes，使阶段 3 的配置（agents/casualties/lr/eps/lambda_anchor）
+    在 episode 0 即以全新网络与 buffer 开始训练。
+    """
+    base = list(cfg.curriculum) if cfg.curriculum else []
+    if final_phase_only and base:
+        last = dict(base[-1])
+        last["end_episode"] = int(cfg.num_episodes)
+        return [last]
+    return base
+
+
 def save_checkpoint(
     marl: MARLLayer, egt: EGTLayer, episode: int, save_dir: Path, metrics: dict,
     run_meta: dict | None = None,
@@ -105,6 +120,7 @@ def train(
     fairness_mode: str = "none",
     functional_mask: bool = True,
     fix_share_reward: bool = False,
+    final_phase_only: bool = False,
 ):
     """主训练循环。
 
@@ -122,6 +138,10 @@ def train(
     """
     # ===== 种子控制 =====
     set_seed(cfg.seed)
+
+    # ===== 课程阶段（设计文档 §5.2） =====
+    # 每阶段有独立的 lr_mult, eps_start/end, lambda_anchor, num_agents, num_casualties
+    curriculum = resolve_curriculum(cfg, final_phase_only=final_phase_only)
     run_meta = {
         "seed": int(cfg.seed),
         "map_size": list(cfg.map_size),
@@ -139,11 +159,17 @@ def train(
         "fairness_alpha": float(fairness_alpha),
         "fairness_mode": str(fairness_mode),
         "egt_mode": str(egt_mode),
+        "final_phase_only": bool(final_phase_only),
+        "curriculum_mode": "final_phase_only" if final_phase_only else "full_curriculum",
+        "effective_curriculum": [dict(p) for p in curriculum],
+        "initial_network_seed": int(cfg.seed),
+        "initialization": (
+            "fresh MARLLayer and ReplayBuffer at episode 0 after set_seed(run seed)"
+            if final_phase_only else
+            "fresh MARLLayer and ReplayBuffer at each agent-count phase switch; "
+            "set_seed(run seed) is called before each rebuild"
+        ),
     }
-
-    # ===== 4 阶段课程（设计文档 §5.2） =====
-    # 每阶段有独立的 lr_mult, eps_start/end, lambda_anchor, num_agents, num_casualties
-    curriculum = cfg.curriculum if cfg.curriculum else []
 
     def get_curriculum_phase(ep):
         """返回当前课程阶段配置。"""
@@ -274,6 +300,9 @@ def train(
                     f"lambda_anchor={egt.cfg.lambda_anchor}"
                 )
                 # 重建 MARL（新 agent 数量）
+                # 显式按 run seed 重置全局 RNG，使同 seed、不同 mask 的运行
+                # 在该阶段获得相同的初始网络权重。
+                set_seed(cfg.seed)
                 marl_cfg_obj = MARLConfig(
                     hidden_dim=cfg.hidden_dim,
                     learning_rate=cfg.learning_rate * lr_mult,
@@ -553,6 +582,9 @@ def main():
                    help="功能分化掩码开关: 1=启用(默认), 0=禁用(用于 controlled ablation)")
     p.add_argument("--fix_share_reward", action="store_true", default=False,
                    help="修补版 SHARE 奖励：仅在接收方缺该资源时给分，防止来回倒物资刷分")
+    p.add_argument("--final_phase_only", action="store_true", default=False,
+                   help="只训练最终课程阶段（15 agents/50 casualties），从 episode 0 "
+                        "以 run seed 全新初始化网络与 buffer")
     args = p.parse_args()
 
     # 训练脚本自己的参数（不在 TrainingConfig）
@@ -567,7 +599,7 @@ def main():
         if v is not None
         and k not in ("save_dir", "resume", "checkpoint_interval", "log_every",
                        "egt_mode", "fairness_alpha", "fairness_mode",
-                       "functional_mask", "fix_share_reward")
+                       "functional_mask", "fix_share_reward", "final_phase_only")
     }
     cfg = TrainingConfig(**algo_args)
     save_dir = Path(args.save_dir)
@@ -582,6 +614,7 @@ def main():
     logger.info(f"  egt_mode={args.egt_mode}")
     logger.info(f"  fairness_alpha={args.fairness_alpha}  fairness_mode={args.fairness_mode}")
     logger.info(f"  functional_mask={bool(args.functional_mask)}")
+    logger.info(f"  final_phase_only={bool(args.final_phase_only)}")
     logger.info("=" * 60)
 
     train(cfg, save_dir, resume=args.resume,
@@ -591,7 +624,8 @@ def main():
           fairness_alpha=args.fairness_alpha,
           fairness_mode=args.fairness_mode,
           functional_mask=bool(args.functional_mask),
-          fix_share_reward=args.fix_share_reward)
+          fix_share_reward=args.fix_share_reward,
+          final_phase_only=args.final_phase_only)
 
 
 if __name__ == "__main__":

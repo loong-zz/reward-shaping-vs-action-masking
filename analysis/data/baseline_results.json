@@ -3,6 +3,9 @@
     "baseline": "random",
     "num_episodes": 100,
     "seed": 1000,
+    "num_agents": 15,
+    "num_casualties": 50,
+    "max_steps": 1200,
     "map_size": [
       30,
       30
@@ -23,6 +26,9 @@
     "baseline": "strict_treat",
     "num_episodes": 100,
     "seed": 1000,
+    "num_agents": 15,
+    "num_casualties": 50,
+    "max_steps": 1200,
     "map_size": [
       30,
       30
@@ -33,7 +39,7 @@
     "rr_std": 0.1937,
     "dr_mean": 0.1346,
     "rew_mean": 53.46,
-    "reward_per_step_mean": 0.1763,
+    "reward_per_step_mean": 0.1762,
     "steps_mean": 303.3,
     "shares_mean": 0.0,
     "unnecessary_shares_mean": 0.0,
@@ -43,6 +49,9 @@
     "baseline": "fcfs",
     "num_episodes": 100,
     "seed": 1000,
+    "num_agents": 15,
+    "num_casualties": 50,
+    "max_steps": 1200,
     "map_size": [
       30,
       30
@@ -63,6 +72,9 @@
     "baseline": "greedy",
     "num_episodes": 100,
     "seed": 1000,
+    "num_agents": 15,
+    "num_casualties": 50,
+    "max_steps": 1200,
     "map_size": [
       30,
       30
@@ -83,6 +95,9 @@
     "baseline": "priority",
     "num_episodes": 100,
     "seed": 1000,
+    "num_agents": 15,
+    "num_casualties": 50,
+    "max_steps": 1200,
     "map_size": [
       30,
       30

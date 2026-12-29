@@ -107,10 +107,10 @@ class StrictTreatPolicy(HeuristicPolicy):
 
 
 class FCFSPolicy(HeuristicPolicy):
-    """FCFS: 先到先得。
+    """FCFS: 有资源时 80% TREAT / 20% SHARE，无资源时 REFILL。
 
-    与 StrictTreat 的差异：允许资源充足的 agent 做 SHARE（当旁边有队友时），
-    测试 SHARE 是否真有害。
+    说明：动作只编码 task 与 comm，具体目标（最近的未处理伤员/仓库）由
+    DisasterSim.step 自动选择；本策略不实现额外的目标排序或 severity 排序。
     """
 
     def _has_resources(self, agent) -> bool:
@@ -139,12 +139,11 @@ class FCFSPolicy(HeuristicPolicy):
 
 
 class GreedyPolicy(HeuristicPolicy):
-    """Greedy: FCFS + 资源低于 50% 时提前 REFILL。
+    """Greedy: FCFS + 资源低于容量 50% 时提前 REFILL。
 
-    与 FCFS 的差异：REFILL 阈值从 0% 提高到 50%，避免资源耗尽。
+    与 FCFS 的差异：REFILL 阈值从 0% 提高到 50%；不按 severity 排序，
+    也不改变 DisasterSim 的目标选择。名称 greedy 为历史标签。
     """
-
-    SEVERITY_ORDER = {3: 0, 2: 1, 1: 2, 0: 3}
 
     def _has_resources(self, agent) -> bool:
         """资源低于容量 50% 时认为不足。"""
@@ -176,9 +175,10 @@ class GreedyPolicy(HeuristicPolicy):
 
 
 class PriorityPolicy(HeuristicPolicy):
-    """Priority: Greedy + 资源低于 30% 时 REFILL + 优先 CRITICAL。
+    """Priority: 有资源时 TREAT，资源低于容量 30% 时 REFILL。
 
-    与 Greedy 的差异：REFILL 阈值从 50% 降到 30%，平衡治疗和补充。
+    与 Greedy 的差异：REFILL 阈值从 50% 降到 30%；不按 severity 排序，
+    也不改变 DisasterSim 的目标选择。名称 priority 为历史标签。
     """
 
     def _has_resources(self, agent) -> bool:
@@ -296,6 +296,9 @@ def evaluate_baseline(
         "baseline": baseline_name,
         "num_episodes": num_episodes,
         "seed": seed,
+        "num_agents": num_agents,
+        "num_casualties": num_casualties,
+        "max_steps": max_steps,
         "map_size": list(map_size),
         "disaster_severity": disaster_severity,
         "num_depots": num_depots,

@@ -41,9 +41,9 @@ plt.rcParams.update({"font.size": 10, "axes.grid": True, "grid.alpha": 0.3,
                      "figure.dpi": 150, "savefig.dpi": 300})
 
 CELLS = {
-    "fdmon": [f"train_v2_corrected_fdmon_s{s}" for s in range(42, 52)],
-    "fdmoff": [f"train_v2_corrected_fdmoff_s{s}" for s in range(42, 52)],
-    "sharefix": [f"train_v2_corrected_sharefix_s{s}" for s in range(42, 47)],
+    "fdmon": [f"fdmon_s{s}" for s in range(42, 52)],
+    "fdmoff": [f"fdmoff_s{s}" for s in range(42, 52)],
+    "sharefix": [f"sharefix_s{s}" for s in range(42, 47)],
 }
 
 
@@ -154,12 +154,12 @@ def main():
         stats_out["cells"][cell]["train_minus_eval"] = summarize(
             np.array([r["train_phase3_rr"] for r in rs]) - np.array([r["greedy"]["rr"] for r in rs])
         )
-        # realized training exposure
+        # realized training exposure (final-phase-only 200-episode runs)
         exp = [r["exposure"] for r in rs if r.get("exposure")]
         if exp:
             stats_out["cells"][cell]["exposure"] = {
                 k: summarize([e[k] for e in exp if e.get(k) is not None])
-                for k in ("total_steps", "td_updates", "eps_end1", "eps_end2", "eps_end3",
+                for k in ("total_steps", "td_updates", "eps_start", "eps_end",
                           "eps_min", "eps_max", "mean_steps")
             }
         # action fractions (mean across runs)

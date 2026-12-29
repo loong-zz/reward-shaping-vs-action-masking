@@ -1,16 +1,22 @@
 {
   "duplicate_exists": true,
-  "n_episodes_compared": 700,
+  "n_episodes_compared": 200,
   "compared_fields": [
     "buffer_size",
+    "cum_env_steps",
+    "cum_td_updates",
     "death_rate",
     "deaths",
     "dominant_strategy",
     "episode",
     "eps",
+    "fix_share_reward",
+    "functional_mask",
     "gini",
     "lambda",
     "lr",
+    "map_size",
+    "max_steps",
     "num_agents",
     "num_casualties",
     "p_balanced",
@@ -19,7 +25,9 @@
     "rescue_rate",
     "rescued",
     "reward_sum",
-    "steps"
+    "seed",
+    "steps",
+    "td_updates"
   ],
   "ignored_fields": [
     "elapsed_sec"

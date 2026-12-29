@@ -1,0 +1,36 @@
+{
+  "seed": 49,
+  "map_size": [
+    30,
+    30
+  ],
+  "max_steps_per_episode": 1200,
+  "num_episodes": 200,
+  "num_agents": 15,
+  "num_casualties": 50,
+  "buffer_size": 50000,
+  "batch_size": 32,
+  "gamma": 0.99,
+  "learning_rate": 0.001,
+  "eps_decay_steps": 10000,
+  "functional_mask": true,
+  "fix_share_reward": false,
+  "fairness_alpha": 0.0,
+  "fairness_mode": "none",
+  "egt_mode": "dynamic",
+  "final_phase_only": true,
+  "curriculum_mode": "final_phase_only",
+  "effective_curriculum": [
+    {
+      "end_episode": 200,
+      "num_agents": 15,
+      "num_casualties": 50,
+      "lr_mult": 1.0,
+      "eps_start": 0.2,
+      "eps_end": 0.05,
+      "lambda_anchor": 0.75
+    }
+  ],
+  "initial_network_seed": 49,
+  "initialization": "fresh MARLLayer and ReplayBuffer at episode 0 after set_seed(run seed)"
+}

@@ -1,0 +1,45 @@
+{
+  "checkpoint": "runs_final_phase/sharefix_s42/best.pt",
+  "num_episodes": 100,
+  "seed": 1000,
+  "model_seed": 42,
+  "eval_episode_seeds": [
+    1000,
+    1099
+  ],
+  "num_agents": 15,
+  "num_casualties": 50,
+  "max_steps": 1200,
+  "map_size": [
+    30,
+    30
+  ],
+  "disaster_severity": "medium",
+  "num_depots": 3,
+  "lambda_anchor": 0.75,
+  "fix_share_reward": false,
+  "use_action_mask": true,
+  "use_functional_mask": false,
+  "use_dynamic_mask": true,
+  "algo": "qmix",
+  "checkpoint_episode": 200,
+  "eval_eps": 0.0,
+  "greedy": true,
+  "rr_mean": 0.4472,
+  "rr_std": 0.1964,
+  "dr_mean": 0.5528,
+  "rew_mean": 137.44,
+  "steps_mean": 549.1,
+  "reward_per_step_mean": 0.2503,
+  "shares_mean": 1093.23,
+  "unnecessary_shares_mean": 1091.44,
+  "share_reward_mean": 2186.46,
+  "action_fractions": {
+    "find": 0.2191,
+    "treat": 0.1419,
+    "share": 0.3419,
+    "refill": 0.2971
+  },
+  "best_rr": 1.0,
+  "worst_rr": 0.06
+}

@@ -13,7 +13,8 @@ import torch
 from v2.algorithms.egt_layer import EGTLayer, EGTConfig
 from v2.algorithms.marl_layer import MARLLayer, MARLConfig
 from v2.environments.disaster_sim import DisasterSim
-from v2.experiments.train import set_seed
+from v2.experiments.train import resolve_curriculum, set_seed
+from v2.utils.config import TrainingConfig
 from v2.utils.episode_utils import reset_episode
 from v2.utils.replay_buffer import ReplayBuffer, Transition
 
@@ -44,6 +45,34 @@ def test_set_seed_reproduces_network_init_and_replay_sampling():
         assert torch.allclose(pa, pb), k
     assert np.array_equal(sample_a["indices"], sample_b["indices"])
     assert np.allclose(sample_a["rewards"], sample_b["rewards"])
+
+
+def test_same_seed_different_mask_shares_initial_weights():
+    """同 run seed 的 FDM on/off 在阶段起点必须共享初始网络权重。"""
+    set_seed(42)
+    marl_on = MARLLayer(obs_dim=58, action_dim=12, num_agents=15,
+                        config=MARLConfig(hidden_dim=64, use_functional_mask=True),
+                        state_dim=12, seed=42)
+    set_seed(42)
+    marl_off = MARLLayer(obs_dim=58, action_dim=12, num_agents=15,
+                         config=MARLConfig(hidden_dim=64, use_functional_mask=False),
+                         state_dim=12, seed=42)
+    for (k, pa), (_, pb) in zip(marl_on.q_net.state_dict().items(),
+                                marl_off.q_net.state_dict().items()):
+        assert torch.allclose(pa, pb), k
+    for (k, pa), (_, pb) in zip(marl_on.mixer.state_dict().items(),
+                                marl_off.mixer.state_dict().items()):
+        assert torch.allclose(pa, pb), k
+
+
+def test_final_phase_only_curriculum_uses_last_phase_for_all_episodes():
+    cfg = TrainingConfig(num_episodes=200)
+    full = resolve_curriculum(cfg, final_phase_only=False)
+    only = resolve_curriculum(cfg, final_phase_only=True)
+    assert len(full) == 3 and len(only) == 1
+    assert only[0]["end_episode"] == 200
+    for key in ("num_agents", "num_casualties", "lr_mult", "eps_start", "eps_end", "lambda_anchor"):
+        assert only[0][key] == full[-1][key]
 
 
 def test_reset_episode_resets_egt_before_first_observation():
