@@ -2,7 +2,6 @@
   "checkpoint": "runs_final_phase/fdmon_s47/best.pt",
   "num_episodes": 100,
   "seed": 1000,
-  "model_seed": 42,
   "eval_episode_seeds": [
     1000,
     1099
@@ -41,5 +40,8 @@
     "refill": 0.0
   },
   "best_rr": 1.0,
-  "worst_rr": 0.36
+  "worst_rr": 0.36,
+  "eval_rng_seed": 42,
+  "run_seed": 47,
+  "released_checkpoint": "analysis/models/fdmon_s47/best.pt"
 }

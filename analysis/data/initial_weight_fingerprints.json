@@ -1,0 +1,69 @@
+{
+  "description": "SHA-256 fingerprints of the initial q_net and mixer state_dicts constructed by the released code after set_seed(run_seed) under the final-phase-only protocol (15 agents, 50 casualties, hidden_dim=64, state_dim=12). Computed offline by replaying construction; no training.",
+  "method": "set_seed(seed); construct DisasterSim, EGTLayer, MARLLayer; hash sorted state_dict keys/shapes/dtypes/bytes",
+  "all_same_seed_pairs_identical": true,
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51
+  ],
+  "records": {
+    "42": {
+      "q_net_sha256": "8b518f5f1ef2d7241b1ba5e41fe8cb63c8b82cb9fba06e5b04f296dc08576792",
+      "mixer_sha256": "963a806e2e9b99525476a67a33d553e79b366aa70ad0a434511c5635e8338d73",
+      "fdm_on_equals_fdm_off": true
+    },
+    "43": {
+      "q_net_sha256": "d4376129c9cdc1125767c30a573764052642688d78e62759d877882a219ffd18",
+      "mixer_sha256": "840ef512463d7a5d821e2e87a83d4f397c2a4e07a280977a04d9f8f5738b5c28",
+      "fdm_on_equals_fdm_off": true
+    },
+    "44": {
+      "q_net_sha256": "9d67ec2d31da41266d3ef8dfcd1d870b0244a912e4ef997c65fcd8584428e5d0",
+      "mixer_sha256": "c5ccec3770c3890c1f9161df207be1b1affd99549e17d7016af40f0555f1edab",
+      "fdm_on_equals_fdm_off": true
+    },
+    "45": {
+      "q_net_sha256": "9f5d3b752163facdb3fda5cd2ae56142799ce1cd9d1548cc638d62be2e4ef0f1",
+      "mixer_sha256": "a8f831ba8f74f602f366a59dcd4054c78c36a8d7c9d36d109b4daa6ea2cf4215",
+      "fdm_on_equals_fdm_off": true
+    },
+    "46": {
+      "q_net_sha256": "bbcad02fb2e8f579c1e271853212dce8657019160e4ebc9566961a62166661f3",
+      "mixer_sha256": "51bce99521db9fd0fdeb2a262294a3ead569633062ac995bd08a0c20df82fbb9",
+      "fdm_on_equals_fdm_off": true
+    },
+    "47": {
+      "q_net_sha256": "fbe1cd202779dd1c3b6c5a85b57aa57e5d8b9eb49f7aa6e3e1f84860f3051787",
+      "mixer_sha256": "1e8d03b22af1a4207777207da8d460e34c7cfc32fb2389be308b46dc4a57ff38",
+      "fdm_on_equals_fdm_off": true
+    },
+    "48": {
+      "q_net_sha256": "ae104f23f2e8b026d1b621cfa5ec87846551f684fb55732919620f59319026b5",
+      "mixer_sha256": "c0e3ceb6428439119d0207d4f9d32bd9ad78a82dfd861c19421e8328b5c557d7",
+      "fdm_on_equals_fdm_off": true
+    },
+    "49": {
+      "q_net_sha256": "3f1e27984290b83fca3a2df6a786a75a877d3e5c4e7442d2fa0ec7db86462f27",
+      "mixer_sha256": "02537264ae45c41f34391fb5b63c5e9c4179ee90fb80371c5f7c0f029a2fe244",
+      "fdm_on_equals_fdm_off": true
+    },
+    "50": {
+      "q_net_sha256": "6815c8680ae2535807a5a6de2914db9b05eb5f28b4f4970a9bc8ff21f66b88e7",
+      "mixer_sha256": "4c6692baaad49b8782ac49488a19c1ca766adeab21ade3079fcac5f053f4ecd6",
+      "fdm_on_equals_fdm_off": true
+    },
+    "51": {
+      "q_net_sha256": "68c4875f293c3a069d207449ca42c662c56d78fcd4ff24cb9f5669a2d6ead68b",
+      "mixer_sha256": "0121ce9cb7eacd32baf44a8b5e528bd5d0132adcefe19145ea8f29adcaeba480",
+      "fdm_on_equals_fdm_off": true
+    }
+  }
+}

@@ -46,7 +46,7 @@ logger = logging.getLogger("evaluate_v2")
 
 
 def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
-         model_seed: int = 42,
+         eval_rng_seed: int = 42,
          num_agents: int = 15, num_casualties: int = 50,
          max_steps: int = 1200, greedy: bool = True, no_mask: bool = False,
          eval_eps: float = 0.0, functional_mask: bool = False, no_noise: bool = False,
@@ -64,6 +64,7 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
     marl_state = blob["marl_state"]
     ep_saved = blob.get("episode", "?")
     rr_saved = blob.get("rescue_rate", "?")
+    run_seed = (blob.get("run_meta") or {}).get("seed")
     logger.info(f"loaded checkpoint @ ep={ep_saved}, saved RR={rr_saved}")
 
     # 2. 创建 MARL 层（完整加载 config，包括 Noisy DQN / 角色分配 / P2 P3 参数）
@@ -103,7 +104,7 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
         num_agents=num_agents,
         config=marl_cfg,
         state_dim=STATE_DIM,
-        seed=model_seed,
+        seed=eval_rng_seed,
     )
     marl.load_state_dict(marl_state)
     logger.info(f"model loaded (algo={algo}): obs_dim={DEFAULT_OBS_SPEC.dim}, action_dim={ACTION_DIM}, "
@@ -218,7 +219,8 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
         "checkpoint": str(checkpoint_path),
         "num_episodes": num_episodes,
         "seed": seed,
-        "model_seed": model_seed,
+        "eval_rng_seed": eval_rng_seed,
+        "run_seed": run_seed,
         "eval_episode_seeds": [seed, seed + num_episodes - 1],
         "num_agents": num_agents,
         "num_casualties": num_casualties,
@@ -256,8 +258,8 @@ def main():
     p.add_argument("--checkpoint", type=str, required=True, help="checkpoint path")
     p.add_argument("--num_episodes", type=int, default=20)
     p.add_argument("--seed", type=int, default=1000)
-    p.add_argument("--model_seed", type=int, default=42,
-                   help="MARL 层随机种子（ε-greedy 评估的动作采样 RNG）")
+    p.add_argument("--eval_rng_seed", "--model_seed", dest="eval_rng_seed", type=int, default=42,
+                   help="ε-greedy 评估动作采样 RNG 的种子（--model_seed 为兼容别名）")
     p.add_argument("--num_agents", type=int, default=15)
     p.add_argument("--num_casualties", type=int, default=50)
     p.add_argument("--max_steps", type=int, default=1200)
@@ -278,7 +280,7 @@ def main():
         checkpoint_path=Path(args.checkpoint),
         num_episodes=args.num_episodes,
         seed=args.seed,
-        model_seed=args.model_seed,
+        eval_rng_seed=args.eval_rng_seed,
         num_agents=args.num_agents,
         num_casualties=args.num_casualties,
         max_steps=args.max_steps,

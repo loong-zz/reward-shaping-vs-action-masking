@@ -1,4 +1,8 @@
 {
+  "definitions": {
+    "reward_per_step_table1": "ratio of cell mean episode reward to cell mean episode steps",
+    "reward_per_step_baselines": "mean episode reward divided by mean episode steps"
+  },
   "cells": {
     "fdmon": {
       "n": 10,
@@ -110,7 +114,7 @@
           273.6
         ]
       },
-      "greedy_reward_per_step": {
+      "greedy_reward_per_step_mean_of_runs": {
         "n": 10,
         "mean": 0.17834,
         "sd": 0.03722604225837368,
@@ -237,6 +241,7 @@
           0.0878000000000001
         ]
       },
+      "greedy_reward_per_step_ratio": 0.1723859268749384,
       "exposure": {
         "total_steps": {
           "n": 10,
@@ -550,7 +555,7 @@
           560.0
         ]
       },
-      "greedy_reward_per_step": {
+      "greedy_reward_per_step_mean_of_runs": {
         "n": 10,
         "mean": 0.48738000000000004,
         "sd": 0.08080214243584279,
@@ -677,6 +682,7 @@
           0.402
         ]
       },
+      "greedy_reward_per_step_ratio": 0.4870344827586207,
       "exposure": {
         "total_steps": {
           "n": 10,
@@ -960,7 +966,7 @@
           545.0
         ]
       },
-      "greedy_reward_per_step": {
+      "greedy_reward_per_step_mean_of_runs": {
         "n": 5,
         "mean": 0.31624,
         "sd": 0.10980918905082579,
@@ -1052,6 +1058,7 @@
           0.09519999999999995
         ]
       },
+      "greedy_reward_per_step_ratio": 0.31699387178452154,
       "exposure": {
         "total_steps": {
           "n": 5,
@@ -1485,7 +1492,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 42,
+          "released_checkpoint": "analysis/models/fdmon_s42/best.pt"
         },
         "eps": {
           "rr": 0.9474,
@@ -1505,7 +1514,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 42,
+          "released_checkpoint": "analysis/models/fdmon_s42/best.pt"
         },
         "train_phase3_rr": 0.9808,
         "train_last100_rr": 0.9808,
@@ -1541,7 +1552,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 43,
+          "released_checkpoint": "analysis/models/fdmon_s43/best.pt"
         },
         "eps": {
           "rr": 0.976,
@@ -1561,7 +1574,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 43,
+          "released_checkpoint": "analysis/models/fdmon_s43/best.pt"
         },
         "train_phase3_rr": 0.9764,
         "train_last100_rr": 0.9718000000000001,
@@ -1597,7 +1612,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 44,
+          "released_checkpoint": "analysis/models/fdmon_s44/best.pt"
         },
         "eps": {
           "rr": 0.9712,
@@ -1617,7 +1634,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 44,
+          "released_checkpoint": "analysis/models/fdmon_s44/best.pt"
         },
         "train_phase3_rr": 0.9821000000000001,
         "train_last100_rr": 0.9773999999999999,
@@ -1653,7 +1672,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 45,
+          "released_checkpoint": "analysis/models/fdmon_s45/best.pt"
         },
         "eps": {
           "rr": 0.9516,
@@ -1673,7 +1694,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 45,
+          "released_checkpoint": "analysis/models/fdmon_s45/best.pt"
         },
         "train_phase3_rr": 0.973,
         "train_last100_rr": 0.9682,
@@ -1709,7 +1732,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 46,
+          "released_checkpoint": "analysis/models/fdmon_s46/best.pt"
         },
         "eps": {
           "rr": 0.9708,
@@ -1729,7 +1754,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 46,
+          "released_checkpoint": "analysis/models/fdmon_s46/best.pt"
         },
         "train_phase3_rr": 0.9831,
         "train_last100_rr": 0.9825999999999999,
@@ -1765,7 +1792,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 47,
+          "released_checkpoint": "analysis/models/fdmon_s47/best.pt"
         },
         "eps": {
           "rr": 0.9712,
@@ -1785,7 +1814,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 47,
+          "released_checkpoint": "analysis/models/fdmon_s47/best.pt"
         },
         "train_phase3_rr": 0.9771000000000001,
         "train_last100_rr": 0.9712000000000001,
@@ -1821,7 +1852,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 48,
+          "released_checkpoint": "analysis/models/fdmon_s48/best.pt"
         },
         "eps": {
           "rr": 0.9246,
@@ -1841,7 +1874,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 48,
+          "released_checkpoint": "analysis/models/fdmon_s48/best.pt"
         },
         "train_phase3_rr": 0.9773,
         "train_last100_rr": 0.9756000000000001,
@@ -1877,7 +1912,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 49,
+          "released_checkpoint": "analysis/models/fdmon_s49/best.pt"
         },
         "eps": {
           "rr": 0.9712,
@@ -1897,7 +1934,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 49,
+          "released_checkpoint": "analysis/models/fdmon_s49/best.pt"
         },
         "train_phase3_rr": 0.9768000000000001,
         "train_last100_rr": 0.9712000000000001,
@@ -1933,7 +1972,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 50,
+          "released_checkpoint": "analysis/models/fdmon_s50/best.pt"
         },
         "eps": {
           "rr": 0.9708,
@@ -1953,7 +1994,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 50,
+          "released_checkpoint": "analysis/models/fdmon_s50/best.pt"
         },
         "train_phase3_rr": 0.9799000000000001,
         "train_last100_rr": 0.9812000000000001,
@@ -1989,7 +2032,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 51,
+          "released_checkpoint": "analysis/models/fdmon_s51/best.pt"
         },
         "eps": {
           "rr": 0.9712,
@@ -2009,7 +2054,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 51,
+          "released_checkpoint": "analysis/models/fdmon_s51/best.pt"
         },
         "train_phase3_rr": 0.9768000000000001,
         "train_last100_rr": 0.976,
@@ -2047,7 +2094,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 42,
+          "released_checkpoint": "analysis/models/fdmoff_s42/best.pt"
         },
         "eps": {
           "rr": 0.4918,
@@ -2067,7 +2116,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 42,
+          "released_checkpoint": "analysis/models/fdmoff_s42/best.pt"
         },
         "train_phase3_rr": 0.5055,
         "train_last100_rr": 0.4429999999999999,
@@ -2103,7 +2154,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 43,
+          "released_checkpoint": "analysis/models/fdmoff_s43/best.pt"
         },
         "eps": {
           "rr": 0.4768,
@@ -2123,7 +2176,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 43,
+          "released_checkpoint": "analysis/models/fdmoff_s43/best.pt"
         },
         "train_phase3_rr": 0.5566,
         "train_last100_rr": 0.5112,
@@ -2159,7 +2214,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 44,
+          "released_checkpoint": "analysis/models/fdmoff_s44/best.pt"
         },
         "eps": {
           "rr": 0.4836,
@@ -2179,7 +2236,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 44,
+          "released_checkpoint": "analysis/models/fdmoff_s44/best.pt"
         },
         "train_phase3_rr": 0.5278,
         "train_last100_rr": 0.536,
@@ -2215,7 +2274,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 45,
+          "released_checkpoint": "analysis/models/fdmoff_s45/best.pt"
         },
         "eps": {
           "rr": 0.4016,
@@ -2235,7 +2296,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 45,
+          "released_checkpoint": "analysis/models/fdmoff_s45/best.pt"
         },
         "train_phase3_rr": 0.5277,
         "train_last100_rr": 0.5032,
@@ -2271,7 +2334,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 46,
+          "released_checkpoint": "analysis/models/fdmoff_s46/best.pt"
         },
         "eps": {
           "rr": 0.4728,
@@ -2291,7 +2356,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 46,
+          "released_checkpoint": "analysis/models/fdmoff_s46/best.pt"
         },
         "train_phase3_rr": 0.5286,
         "train_last100_rr": 0.5294000000000001,
@@ -2327,7 +2394,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 47,
+          "released_checkpoint": "analysis/models/fdmoff_s47/best.pt"
         },
         "eps": {
           "rr": 0.57,
@@ -2347,7 +2416,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 47,
+          "released_checkpoint": "analysis/models/fdmoff_s47/best.pt"
         },
         "train_phase3_rr": 0.5416000000000001,
         "train_last100_rr": 0.5674,
@@ -2383,7 +2454,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 48,
+          "released_checkpoint": "analysis/models/fdmoff_s48/best.pt"
         },
         "eps": {
           "rr": 0.4412,
@@ -2403,7 +2476,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 48,
+          "released_checkpoint": "analysis/models/fdmoff_s48/best.pt"
         },
         "train_phase3_rr": 0.5348999999999999,
         "train_last100_rr": 0.5014000000000001,
@@ -2439,7 +2514,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 49,
+          "released_checkpoint": "analysis/models/fdmoff_s49/best.pt"
         },
         "eps": {
           "rr": 0.6102,
@@ -2459,7 +2536,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 49,
+          "released_checkpoint": "analysis/models/fdmoff_s49/best.pt"
         },
         "train_phase3_rr": 0.5820000000000001,
         "train_last100_rr": 0.5888,
@@ -2495,7 +2574,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 50,
+          "released_checkpoint": "analysis/models/fdmoff_s50/best.pt"
         },
         "eps": {
           "rr": 0.6254,
@@ -2515,7 +2596,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 50,
+          "released_checkpoint": "analysis/models/fdmoff_s50/best.pt"
         },
         "train_phase3_rr": 0.562,
         "train_last100_rr": 0.5594,
@@ -2551,7 +2634,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 51,
+          "released_checkpoint": "analysis/models/fdmoff_s51/best.pt"
         },
         "eps": {
           "rr": 0.4202,
@@ -2571,7 +2656,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 51,
+          "released_checkpoint": "analysis/models/fdmoff_s51/best.pt"
         },
         "train_phase3_rr": 0.5624,
         "train_last100_rr": 0.5614,
@@ -2609,7 +2696,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 42,
+          "released_checkpoint": "analysis/models/sharefix_s42/best.pt"
         },
         "eps": {
           "rr": 0.5196,
@@ -2629,7 +2718,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 42,
+          "released_checkpoint": "analysis/models/sharefix_s42/best.pt"
         },
         "train_phase3_rr": 0.6142,
         "train_last100_rr": 0.6225999999999999,
@@ -2665,7 +2756,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 43,
+          "released_checkpoint": "analysis/models/sharefix_s43/best.pt"
         },
         "eps": {
           "rr": 0.6076,
@@ -2685,7 +2778,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 43,
+          "released_checkpoint": "analysis/models/sharefix_s43/best.pt"
         },
         "train_phase3_rr": 0.6104,
         "train_last100_rr": 0.6184000000000001,
@@ -2721,7 +2816,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 44,
+          "released_checkpoint": "analysis/models/sharefix_s44/best.pt"
         },
         "eps": {
           "rr": 0.536,
@@ -2741,7 +2838,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 44,
+          "released_checkpoint": "analysis/models/sharefix_s44/best.pt"
         },
         "train_phase3_rr": 0.5785,
         "train_last100_rr": 0.5764,
@@ -2777,7 +2876,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 45,
+          "released_checkpoint": "analysis/models/sharefix_s45/best.pt"
         },
         "eps": {
           "rr": 0.6678,
@@ -2797,7 +2898,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 45,
+          "released_checkpoint": "analysis/models/sharefix_s45/best.pt"
         },
         "train_phase3_rr": 0.6184000000000001,
         "train_last100_rr": 0.627,
@@ -2833,7 +2936,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 46,
+          "released_checkpoint": "analysis/models/sharefix_s46/best.pt"
         },
         "eps": {
           "rr": 0.6026,
@@ -2853,7 +2958,9 @@
           },
           "fix_share_reward": false,
           "seed": 1000,
-          "model_seed": 42
+          "eval_rng_seed": 42,
+          "run_seed": 46,
+          "released_checkpoint": "analysis/models/sharefix_s46/best.pt"
         },
         "train_phase3_rr": 0.6252,
         "train_last100_rr": 0.586,

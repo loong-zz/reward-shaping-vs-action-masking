@@ -8,7 +8,8 @@ implementation audit of the experimental pipeline.
 This repository contains **no manuscript files**. All reported models are
 final-phase-only 200-episode runs (15 agents, 50 casualties, 30×30 grid)
 trained with the released code after the EGT reset-ordering fix; per-run
-training logs and best checkpoints are included under `analysis/models/`.
+training logs and best checkpoints (26 `best.pt` files: 25 reported models plus
+the duplicate seed-42 check) are tracked in Git under `analysis/models/`.
 
 ## Layout
 
@@ -28,6 +29,7 @@ analysis/
   data/training_summary.json
   data/baseline_results.json
   data/determinism.json
+  data/initial_weight_fingerprints.json   SHA-256 of initial Q/mixer weights by seed
   models/<run>/       best.pt, training.jsonl and run_meta.json for each run
   results/            generated corrected_stats.json
   figures/            generated figures
@@ -70,7 +72,7 @@ Evaluate a checkpoint (greedy; ε-greedy adds `--no_greedy --eps 0.05`):
 ```bash
 OMP_NUM_THREADS=1 python -m src.v2.experiments.evaluate \
   --checkpoint runs_final_phase/fdmon_s42/best.pt \
-  --num_episodes 100 --seed 1000 --model_seed 42 \
+  --num_episodes 100 --seed 1000 --eval_rng_seed 42 \
   --num_agents 15 --num_casualties 50 --max_steps 1200 \
   --map_size 30 30 --disaster_severity medium --num_depots 3 \
   --lambda_anchor 0.75 \
@@ -79,9 +81,11 @@ OMP_NUM_THREADS=1 python -m src.v2.experiments.evaluate \
 
 All models—including SHARE-fix—are evaluated under the **original reward**
 (`fix_share_reward=False`); do not pass `--fix_share_reward` at evaluation
-time when reproducing the paper's tables. Evaluation JSON records the seed
-range (1000–1099), model seed, grid, max steps, mask flag, reward mode, steps,
-reward per step (mean episode reward divided by mean episode steps),
+time when reproducing the paper's tables. Evaluation JSON records the
+environment seed range (1000–1099), the evaluation RNG seed (`eval_rng_seed`),
+the trained run's seed (`run_seed`, read from the checkpoint `run_meta`),
+grid, max steps, mask flags, reward mode, steps, reward per step (mean
+episode reward divided by mean episode steps for that evaluation),
 SHARE/unnecessary-transfer counts, SHARE bonus and action fractions.
 
 Evaluate the `strict_treat` rule baseline and other heuristics under the same
@@ -133,7 +137,9 @@ any reported statistic.
   in both behaviour selection and TD learning; exploration is ε-greedy.
 - **Seeding:** `set_seed` seeds Python, NumPy and PyTorch; the environment,
   exploration RNG and replay sampler are bound to the run seed. Evaluation
-  takes an explicit `--model_seed` (42 in the paper).
+  takes an explicit `--eval_rng_seed` (42 in the paper; `--model_seed` is
+  accepted as a compatibility alias for the same evaluation action-sampling
+  RNG) and records the evaluated model's `run_seed` from the checkpoint.
 - **Reset order:** `reset_episode(env, egt)` resets EGT before `env.reset()`
   so the first observation uses uniform `p` and the phase `λ` anchor.
 - **SHARE-fix:** `fix_share_reward` changes the training reward so SHARE pays
@@ -143,12 +149,15 @@ any reported statistic.
 - **Metadata:** training logs record seed, grid, max steps, mask/reward flags,
   per-episode and cumulative TD updates; `run_meta.json` and checkpoints carry
   the curriculum mode, effective phase definition and initialisation seed;
-  evaluation JSON records seed/model seed/reward mode/process counts and the
-  mask flags (`use_action_mask`, `use_functional_mask`, `use_dynamic_mask`).
-- **Heuristic baselines:** `random` is uniform; `strict_treat` treats when
-  resourced else refills (no SHARE); `fcfs` treats with 20% SHARE when
-  resourced else refills; `greedy` and `priority` use the same rule with
-  REFILL thresholds of 50% and 30% of capacity. None of them uses a severity
+  evaluation JSON records the environment seed range, `eval_rng_seed`,
+  `run_seed`, reward mode, process counts and the mask flags
+  (`use_action_mask`, `use_functional_mask`, `use_dynamic_mask`).
+- **Heuristic baselines:** `random` samples uniformly over all 12 actions with
+  no mask and no EGT signal; `strict_treat` treats when resourced else refills
+  (no SHARE); `fcfs` and `greedy` treat with probability 0.8 and SHARE with
+  probability 0.2 when resourced, else refill, with REFILL thresholds of 0%
+  and 50% of capacity; `priority` always treats when resourced (no SHARE
+  sampling) and refills below 30% of capacity. None of them uses a severity
   ranking; the legacy names `greedy`/`priority` are kept for continuity.
   Targets (nearest casualty/depot) are selected by the environment.
 

@@ -2,7 +2,6 @@
   "checkpoint": "runs_final_phase/fdmoff_s51/best.pt",
   "num_episodes": 100,
   "seed": 1000,
-  "model_seed": 42,
   "eval_episode_seeds": [
     1000,
     1099
@@ -41,5 +40,8 @@
     "refill": 0.0228
   },
   "best_rr": 0.86,
-  "worst_rr": 0.06
+  "worst_rr": 0.06,
+  "eval_rng_seed": 42,
+  "run_seed": 51,
+  "released_checkpoint": "analysis/models/fdmoff_s51/best.pt"
 }

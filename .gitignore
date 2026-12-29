@@ -16,6 +16,7 @@ src/.venv/
 
 # Model checkpoints and logs
 *.pt
+!analysis/models/**/best.pt
 *.pth
 *.log
 *.err

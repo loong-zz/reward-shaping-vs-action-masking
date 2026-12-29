@@ -2,7 +2,6 @@
   "checkpoint": "runs_final_phase/sharefix_s43/best.pt",
   "num_episodes": 100,
   "seed": 1000,
-  "model_seed": 42,
   "eval_episode_seeds": [
     1000,
     1099
@@ -41,5 +40,8 @@
     "refill": 0.2123
   },
   "best_rr": 0.96,
-  "worst_rr": 0.2
+  "worst_rr": 0.2,
+  "eval_rng_seed": 42,
+  "run_seed": 43,
+  "released_checkpoint": "analysis/models/sharefix_s43/best.pt"
 }

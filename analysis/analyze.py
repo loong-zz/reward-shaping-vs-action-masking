@@ -68,7 +68,9 @@ def load_run(name: str, train_summary: dict) -> dict:
             "action_fractions": j.get("action_fractions"),
             "fix_share_reward": j.get("fix_share_reward"),
             "seed": j.get("seed"),
-            "model_seed": j.get("model_seed"),
+            "eval_rng_seed": j.get("eval_rng_seed", j.get("model_seed")),
+            "run_seed": j.get("run_seed"),
+            "released_checkpoint": j.get("released_checkpoint"),
         }
     ts = train_summary.get(name, {})
     rec["train_phase3_rr"] = ts.get("train_phase3_rr")
@@ -128,7 +130,15 @@ def main():
         if len(runs[cell]) != len(loaded):
             print(f"WARNING {cell}: {len(runs[cell])}/{len(loaded)} complete")
 
-    stats_out = {"cells": {}, "contrasts": {}, "runs": runs}
+    stats_out = {
+        "definitions": {
+            "reward_per_step_table1": "ratio of cell mean episode reward to cell mean episode steps",
+            "reward_per_step_baselines": "mean episode reward divided by mean episode steps",
+        },
+        "cells": {},
+        "contrasts": {},
+        "runs": runs,
+    }
 
     for cell, rs in runs.items():
         def agg(proto, key):
@@ -142,7 +152,7 @@ def main():
             "greedy_rew": summarize([r["greedy"]["rew"] for r in rs]),
             "eps_rew": summarize([r["eps"]["rew"] for r in rs]),
             "greedy_steps": agg("greedy", "steps"),
-            "greedy_reward_per_step": agg("greedy", "reward_per_step"),
+            "greedy_reward_per_step_mean_of_runs": agg("greedy", "reward_per_step"),
             "greedy_shares": agg("greedy", "shares"),
             "greedy_unnecessary_shares": agg("greedy", "unnecessary_shares"),
             "greedy_share_reward": agg("greedy", "share_reward"),
@@ -153,6 +163,13 @@ def main():
         }
         stats_out["cells"][cell]["train_minus_eval"] = summarize(
             np.array([r["train_phase3_rr"] for r in rs]) - np.array([r["greedy"]["rr"] for r in rs])
+        )
+        # Table 1 reward/step uses the ratio of cell means (not the mean of
+        # per-run ratios), matching the reward and steps columns of the table.
+        _rew = stats_out["cells"][cell]["greedy_rew"]["mean"]
+        _steps = stats_out["cells"][cell]["greedy_steps"]["mean"]
+        stats_out["cells"][cell]["greedy_reward_per_step_ratio"] = (
+            float(_rew / _steps) if _steps > 0 else 0.0
         )
         # realized training exposure (final-phase-only 200-episode runs)
         exp = [r["exposure"] for r in rs if r.get("exposure")]
