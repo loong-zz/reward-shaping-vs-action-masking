@@ -29,6 +29,10 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+#: 支持的 mask 模式（组件消融与固定预算对照共用）
+MASK_MODES = ("base", "base_noshare", "fdm", "fdm_no_rescond", "fdm_no_type")
+FUNCTIONAL_MASK_MODES = ("fdm", "fdm_no_rescond", "fdm_no_type")
+
 
 @dataclass
 class MARLConfig:
@@ -68,6 +72,9 @@ class MARLConfig:
     # 替换角色掩码，将 strict_treat 的功能分化规则作为硬约束注入
     # CAN_TREAT 且有资源 → {TREAT, FIND}; CAN_TREAT 且无资源 → {REFILL, FIND}; DRONE → {FIND, SHARE}
     use_functional_mask: bool = False
+    # 组件消融：显式 mask 模式；空字符串表示由 use_functional_mask 推导
+    # base | base_noshare | fdm | fdm_no_rescond | fdm_no_type
+    mask_mode: str = ""
     # G2 实验失败回退：角色独立 Q-head 让 EFFICIENT 彻底放弃 FIND 转向 SHARE
     # greedy RR 从 34.84%（v16）崩塌到 10.50%，证明问题不在网络结构而在 reward shaping
     use_role_heads: bool = False
@@ -326,6 +333,15 @@ class MARLLayer:
         seed: int = 42,
     ):
         self.cfg = config or MARLConfig()
+        self.mask_mode = self.cfg.mask_mode or (
+            "fdm" if self.cfg.use_functional_mask else "base"
+        )
+        if self.mask_mode not in MASK_MODES:
+            raise ValueError(
+                f"unknown mask_mode={self.mask_mode!r}; expected one of {MASK_MODES}"
+            )
+        self.cfg.mask_mode = self.mask_mode
+        self.cfg.use_functional_mask = self.mask_mode in FUNCTIONAL_MASK_MODES
         self.obs_dim = obs_dim
         self.action_dim = action_dim
         self.num_agents = num_agents
@@ -414,6 +430,18 @@ class MARLLayer:
         2: {2, 3},       # BALANCED: SHARE, REFILL
     }
 
+    # base mask − SHARE：仅从策略掩码中删除 SHARE，其余（含动态 REFILL）不变
+    STRATEGY_ALLOWED_TASKS_NOSHARE = {
+        0: {1, 3},       # FAIR: TREAT, REFILL
+        1: {0},          # EFFICIENT: FIND
+        2: {3},          # BALANCED: REFILL
+    }
+
+    def _strategy_allowed_tasks(self) -> Dict[int, set]:
+        if self.mask_mode == "base_noshare":
+            return self.STRATEGY_ALLOWED_TASKS_NOSHARE
+        return self.STRATEGY_ALLOWED_TASKS
+
     def _build_task_bias_vectors(self) -> Dict[int, np.ndarray]:
         """为每个策略构建 action_dim 维的偏置向量。
 
@@ -442,7 +470,7 @@ class MARLLayer:
         即 task 是低位，comm 是高位。
         """
         masks = {}
-        for sid, allowed_tasks in self.STRATEGY_ALLOWED_TASKS.items():
+        for sid, allowed_tasks in self._strategy_allowed_tasks().items():
             mask = np.zeros(self.action_dim, dtype=bool)
             for task_id in allowed_tasks:
                 for comm in range(self.NUM_COMMS):
@@ -473,7 +501,19 @@ class MARLLayer:
         has_resources = resource_ratio > 0.0
 
         mask = np.zeros(self.action_dim, dtype=bool)
-        if can_treat:
+        if self.mask_mode == "fdm_no_rescond":
+            # 去掉资源条件：可治疗单位始终可选 TREAT/FIND/REFILL
+            if can_treat:
+                allowed_tasks = {self.TASK_FIND, self.TASK_TREAT, self.TASK_REFILL}
+            else:
+                allowed_tasks = {self.TASK_FIND}
+        elif self.mask_mode == "fdm_no_type":
+            # 去掉类型限制：所有单位按资源状态在 TREAT / REFILL 间切换
+            if has_resources:
+                allowed_tasks = {self.TASK_FIND, self.TASK_TREAT}
+            else:
+                allowed_tasks = {self.TASK_FIND, self.TASK_REFILL}
+        elif can_treat:
             if has_resources:
                 allowed_tasks = {self.TASK_TREAT, self.TASK_FIND}
             else:
@@ -499,22 +539,28 @@ class MARLLayer:
         tasks = torch.arange(self.action_dim, device=device) % self.NUM_TASKS  # (A,)
         mask = torch.zeros((n, self.action_dim), dtype=torch.bool, device=device)
 
-        if self.cfg.use_functional_mask:
+        if self.mask_mode in FUNCTIONAL_MASK_MODES:
             can_treat = obs_flat[:, 2] >= 0.4
             has_res = obs_flat[:, 3] > 0.0
             find_t = tasks == self.TASK_FIND
             treat_t = tasks == self.TASK_TREAT
             refill_t = tasks == self.TASK_REFILL
             mask |= find_t.unsqueeze(0)  # 所有 agent 均可 FIND
-            mask |= (can_treat & has_res).unsqueeze(1) & treat_t.unsqueeze(0)
-            mask |= (can_treat & ~has_res).unsqueeze(1) & refill_t.unsqueeze(0)
+            if self.mask_mode == "fdm_no_rescond":
+                mask |= can_treat.unsqueeze(1) & (treat_t | refill_t).unsqueeze(0)
+            elif self.mask_mode == "fdm_no_type":
+                mask |= has_res.unsqueeze(1) & treat_t.unsqueeze(0)
+                mask |= (~has_res).unsqueeze(1) & refill_t.unsqueeze(0)
+            else:
+                mask |= (can_treat & has_res).unsqueeze(1) & treat_t.unsqueeze(0)
+                mask |= (can_treat & ~has_res).unsqueeze(1) & refill_t.unsqueeze(0)
         else:
             sids = torch.tensor(
                 [self.strategy_assignment.get(a, 0) for a in range(self.num_agents)],
                 dtype=torch.long, device=device,
             )
             row_sid = sids[torch.arange(n, device=device) % self.num_agents]
-            for sid, allowed_tasks in self.STRATEGY_ALLOWED_TASKS.items():
+            for sid, allowed_tasks in self._strategy_allowed_tasks().items():
                 tmask = torch.zeros(self.action_dim, dtype=torch.bool, device=device)
                 for t in allowed_tasks:
                     tmask |= tasks == t
@@ -616,7 +662,7 @@ class MARLLayer:
                     q = self.q_net(x.unsqueeze(0), role=role_t).squeeze(0).cpu().numpy()  # (A,)
 
                     if use_mask:
-                        if self.cfg.use_functional_mask:
+                        if self.mask_mode in FUNCTIONAL_MASK_MODES:
                             # 方向 C: 功能分化掩码（基于 agent 类型和资源状态）
                             mask = self._build_functional_mask(obs)
                         else:

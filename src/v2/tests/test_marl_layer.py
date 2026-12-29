@@ -153,6 +153,52 @@ def test_mask_tensor_matches_base_strategy_mask_with_dynamic_refill():
         assert np.array_equal(masks[marl.num_agents + aid], expected_high)
 
 
+def test_mask_tensor_matches_base_noshare_and_state_dict_records_mode():
+    marl = make_marl(use_functional_mask=False, mask_mode="base_noshare")
+    tasks = np.arange(ACTION_DIM) % 4
+    obs_low = np.zeros(OBS_DIM, dtype=np.float32)
+    obs_low[3] = 0.1
+    obs_high = np.zeros(OBS_DIM, dtype=np.float32)
+    obs_high[3] = 0.5
+    flat = torch.as_tensor(np.stack(
+        [obs_low] * marl.num_agents + [obs_high] * marl.num_agents
+    ))
+    masks = marl._build_mask_tensor(flat).numpy()
+    allowed_by_sid = {0: {1, 3}, 1: {0}, 2: {3}}
+    for aid in range(marl.num_agents):
+        sid = marl.strategy_assignment[aid]
+        assert 2 not in allowed_by_sid[sid]
+        expected_high = np.isin(tasks, list(allowed_by_sid[sid]))
+        expected_low = np.isin(tasks, list(allowed_by_sid[sid] | {3}))
+        assert np.array_equal(masks[aid], expected_low)
+        assert np.array_equal(masks[marl.num_agents + aid], expected_high)
+    assert marl._build_action_masks()[1].reshape(-1, 4)[:, 2].sum() == 0
+    assert marl.state_dict()["config"]["mask_mode"] == "base_noshare"
+
+
+@pytest.mark.parametrize("mode", ["fdm_no_rescond", "fdm_no_type"])
+def test_mask_tensor_matches_fdm_component_ablations(mode):
+    marl = make_marl(mask_mode=mode)
+    combos = [(0.0, 0.0), (0.0, 0.5), (0.5, 0.0), (0.5, 0.5), (1.0, 0.0), (1.0, 0.5)]
+    rows = []
+    for t, r in combos:
+        obs = np.zeros(OBS_DIM, dtype=np.float32)
+        obs[2], obs[3] = t, r
+        rows.append(obs)
+    masks = marl._build_mask_tensor(torch.as_tensor(np.stack(rows))).numpy()
+    tasks = np.arange(ACTION_DIM) % 4
+    for i, (t, r) in enumerate(combos):
+        can_treat = t >= 0.4
+        has_res = r > 0.0
+        if mode == "fdm_no_rescond":
+            allowed = {0, 1, 3} if can_treat else {0}
+        else:
+            allowed = {0, 1} if has_res else {0, 3}
+        expected = np.isin(tasks, list(allowed))
+        assert np.array_equal(masks[i], expected), (mode, t, r, masks[i], expected)
+        assert not expected[tasks == 2].any()
+
+
 def test_compute_td_loss_masks_target_actions():
     """TD target 的 argmax 必须在允许动作内，而不是全 12 动作取最大。"""
     marl = make_marl()

@@ -38,7 +38,9 @@ if str(SRC) not in sys.path:
 
 from v2.environments.disaster_sim import DisasterSim
 from v2.algorithms.egt_layer import EGTLayer, EGTConfig
-from v2.algorithms.marl_layer import MARLLayer, MARLConfig
+from v2.algorithms.marl_layer import (
+    MARLLayer, MARLConfig, MASK_MODES, FUNCTIONAL_MASK_MODES,
+)
 from v2.utils.env_spec import ACTION_DIM, DEFAULT_OBS_SPEC
 from v2.utils.config import TrainingConfig
 from v2.utils.episode_utils import reset_episode
@@ -121,6 +123,9 @@ def train(
     functional_mask: bool = True,
     fix_share_reward: bool = False,
     final_phase_only: bool = False,
+    mask_mode: str | None = None,
+    max_env_steps: int | None = None,
+    checkpoint_interval_steps: int | None = None,
 ):
     """主训练循环。
 
@@ -135,9 +140,19 @@ def train(
         - "per_step":   每个 step 注入 α·λ·Fairness(s)（I1 风格）
         - "episode_end": 仅 episode 末尾注入 α·λ·Fairness(s)（I2/I3 风格）
     functional_mask: True 启用 FDM，False 禁用（用于 controlled ablation）。
+    mask_mode: 显式 mask 组件模式；None 时由 functional_mask 推导为 fdm/base。
+    max_env_steps: 固定环境步数预算；达到后在下一个 episode 边界停止。
+    checkpoint_interval_steps: 按环境步数网格保存 checkpoint / 更新 EMA-best。
     """
     # ===== 种子控制 =====
     set_seed(cfg.seed)
+
+    resolved_mask_mode = mask_mode or ("fdm" if functional_mask else "base")
+    if resolved_mask_mode not in MASK_MODES:
+        raise ValueError(
+            f"unknown mask_mode={resolved_mask_mode!r}; expected one of {MASK_MODES}"
+        )
+    effective_functional_mask = resolved_mask_mode in FUNCTIONAL_MASK_MODES
 
     # ===== 课程阶段（设计文档 §5.2） =====
     # 每阶段有独立的 lr_mult, eps_start/end, lambda_anchor, num_agents, num_casualties
@@ -154,7 +169,13 @@ def train(
         "gamma": float(cfg.gamma),
         "learning_rate": float(cfg.learning_rate),
         "eps_decay_steps": int(cfg.eps_decay_steps),
-        "functional_mask": bool(functional_mask),
+        "functional_mask": bool(effective_functional_mask),
+        "mask_mode": resolved_mask_mode,
+        "max_env_steps": int(max_env_steps) if max_env_steps is not None else None,
+        "checkpoint_interval_steps": (
+            int(checkpoint_interval_steps)
+            if checkpoint_interval_steps is not None else None
+        ),
         "fix_share_reward": bool(fix_share_reward),
         "fairness_alpha": float(fairness_alpha),
         "fairness_mode": str(fairness_mode),
@@ -215,7 +236,8 @@ def train(
         grad_clip=cfg.grad_clip,
         target_update_interval=cfg.target_update_interval,
         # 方向 C: 启用功能分化掩码（基于 agent 类型和资源状态）
-        use_functional_mask=functional_mask,
+        use_functional_mask=effective_functional_mask,
+        mask_mode=resolved_mask_mode,
     )
     marl = MARLLayer(
         obs_dim=DEFAULT_OBS_SPEC.dim,
@@ -260,6 +282,11 @@ def train(
     best_ema_rr = 0.0
     cum_env_steps = 0
     cum_td_updates = 0
+    episodes_completed = 0
+    next_ckpt_step = (
+        int(checkpoint_interval_steps)
+        if checkpoint_interval_steps and checkpoint_interval_steps > 0 else None
+    )
     t0 = time.time()
 
     # 5. 主循环
@@ -313,7 +340,8 @@ def train(
                     grad_clip=cfg.grad_clip,
                     target_update_interval=cfg.target_update_interval,
                     # 方向 C: 启用功能分化掩码（基于 agent 类型和资源状态）
-                    use_functional_mask=functional_mask,
+                    use_functional_mask=effective_functional_mask,
+                    mask_mode=resolved_mask_mode,
                 )
                 marl = MARLLayer(
                     obs_dim=DEFAULT_OBS_SPEC.dim,
@@ -485,10 +513,13 @@ def train(
             "map_size": list(cfg.map_size),
             "max_steps": int(cfg.max_steps_per_episode),
             "fix_share_reward": bool(fix_share_reward),
-            "functional_mask": bool(functional_mask),
+            "functional_mask": bool(effective_functional_mask),
+            "mask_mode": resolved_mask_mode,
+            "max_env_steps": max_env_steps,
         }
         log_f.write(json.dumps(record, ensure_ascii=False) + "\n")
         log_f.flush()
+        episodes_completed = ep + 1
 
         if (ep + 1) % cfg.log_every == 0:
             logger.info(
@@ -498,7 +529,14 @@ def train(
                 f"buf={len(buffer)} t={elapsed:.0f}s"
             )
 
-        if (ep + 1) % checkpoint_interval == 0:
+        if next_ckpt_step is not None:
+            do_checkpoint = False
+            while cum_env_steps >= next_ckpt_step:
+                do_checkpoint = True
+                next_ckpt_step += int(checkpoint_interval_steps)
+        else:
+            do_checkpoint = (ep + 1) % checkpoint_interval == 0
+        if do_checkpoint:
             save_checkpoint(marl, egt, ep + 1, save_dir, record, run_meta)
             # v21: EMA 平滑 best 选择
             # 只在最终阶段（全量伤员）跟踪 best 模型
@@ -524,10 +562,17 @@ def train(
                     }, best_path)
                     logger.info(f"new best EMA-RR={ema_rr:.2%} (raw={rescue_rate:.2%}) -> {best_path}")
 
+        if max_env_steps is not None and cum_env_steps >= max_env_steps:
+            logger.info(
+                f"reached max_env_steps={max_env_steps} at ep={ep+1} "
+                f"(actual cum_env_steps={cum_env_steps})"
+            )
+            break
+
     log_f.close()
-    # 终态 checkpoint
+    # 终态 checkpoint（固定预算提前停止时使用实际完成的 episode 数）
     final_rescue_rate = locals().get("rescue_rate", best_rescue_rate)
-    save_checkpoint(marl, egt, cfg.num_episodes, save_dir,
+    save_checkpoint(marl, egt, episodes_completed or cfg.num_episodes, save_dir,
                    {"final": True, "rescue_rate": final_rescue_rate}, run_meta)
     logger.info(f"training done. best_rescue_rate={best_rescue_rate:.2%}")
 
@@ -585,6 +630,13 @@ def main():
     p.add_argument("--final_phase_only", action="store_true", default=False,
                    help="只训练最终课程阶段（15 agents/50 casualties），从 episode 0 "
                         "以 run seed 全新初始化网络与 buffer")
+    p.add_argument("--mask_mode", type=str, default=None, choices=list(MASK_MODES),
+                   help="显式 mask 模式（覆盖 --functional_mask）：base/base_noshare/"
+                        "fdm/fdm_no_rescond/fdm_no_type")
+    p.add_argument("--max_env_steps", type=int, default=None,
+                   help="固定环境步数预算（达到后在 episode 边界停止）")
+    p.add_argument("--checkpoint_interval_steps", type=int, default=None,
+                   help="按环境步数网格保存 checkpoint/更新 EMA-best（固定预算公平对照用）")
     args = p.parse_args()
 
     # 训练脚本自己的参数（不在 TrainingConfig）
@@ -599,7 +651,8 @@ def main():
         if v is not None
         and k not in ("save_dir", "resume", "checkpoint_interval", "log_every",
                        "egt_mode", "fairness_alpha", "fairness_mode",
-                       "functional_mask", "fix_share_reward", "final_phase_only")
+                       "functional_mask", "fix_share_reward", "final_phase_only",
+                       "mask_mode", "max_env_steps", "checkpoint_interval_steps")
     }
     cfg = TrainingConfig(**algo_args)
     save_dir = Path(args.save_dir)
@@ -613,8 +666,10 @@ def main():
     logger.info(f"  checkpoint_interval={args.checkpoint_interval}")
     logger.info(f"  egt_mode={args.egt_mode}")
     logger.info(f"  fairness_alpha={args.fairness_alpha}  fairness_mode={args.fairness_mode}")
-    logger.info(f"  functional_mask={bool(args.functional_mask)}")
+    logger.info(f"  functional_mask={bool(args.functional_mask)}  mask_mode={args.mask_mode}")
     logger.info(f"  final_phase_only={bool(args.final_phase_only)}")
+    logger.info(f"  max_env_steps={args.max_env_steps}  "
+                f"checkpoint_interval_steps={args.checkpoint_interval_steps}")
     logger.info("=" * 60)
 
     train(cfg, save_dir, resume=args.resume,
@@ -625,7 +680,10 @@ def main():
           fairness_mode=args.fairness_mode,
           functional_mask=bool(args.functional_mask),
           fix_share_reward=args.fix_share_reward,
-          final_phase_only=args.final_phase_only)
+          final_phase_only=args.final_phase_only,
+          mask_mode=args.mask_mode,
+          max_env_steps=args.max_env_steps,
+          checkpoint_interval_steps=args.checkpoint_interval_steps)
 
 
 if __name__ == "__main__":
