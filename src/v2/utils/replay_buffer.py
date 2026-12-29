@@ -43,8 +43,11 @@ class ReplayBuffer:
                  use_per: bool = True,
                  per_alpha: float = 0.6,
                  per_beta: float = 0.4,
-                 per_epsilon: float = 1e-6):
+                 per_epsilon: float = 1e-6,
+                 seed: Optional[int] = None):
         self.capacity = int(capacity)
+        # 采样 RNG：绑定种子后可复现（seed=None 保持旧行为）
+        self.rng = np.random.default_rng(seed)
         self.num_agents = num_agents
         self.obs_dim = obs_dim
         self.action_dim = action_dim
@@ -138,14 +141,14 @@ class ReplayBuffer:
             prios = self.priorities[:self._size]
             probs = prios ** self.per_alpha
             probs = probs / probs.sum()
-            idxs = np.random.default_rng().choice(self._size, size=batch_size, p=probs, replace=False)
+            idxs = self.rng.choice(self._size, size=batch_size, p=probs, replace=False)
             # 计算重要性采样权重
             # w_i = (1/N * 1/P(i))^β
             weights = (self._size * probs[idxs]) ** (-self.per_beta)
             # 归一化权重（除以最大值，稳定训练）
             weights = weights / weights.max()
         else:
-            idxs = np.random.default_rng().integers(0, self._size, size=batch_size)
+            idxs = self.rng.integers(0, self._size, size=batch_size)
             weights = np.ones(batch_size, dtype=np.float32)
 
         result = {

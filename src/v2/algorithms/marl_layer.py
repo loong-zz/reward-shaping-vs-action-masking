@@ -347,6 +347,9 @@ class MARLLayer:
         self.target_q_net.load_state_dict(self.q_net.state_dict())
         for p in self.target_q_net.parameters():
             p.requires_grad = False
+        # 噪声一致性：NoisyLinear 仅在 train() 下生效。行为选择始终使用 μ（eval），
+        # 因此 target/online 网络在 TD 计算中也统一使用 eval()（见 compute_td_loss）。
+        self.target_q_net.eval()
 
         # Mixing network（如果有 state_dim）
         self.mixer: Optional[QMIXMixer] = None
@@ -484,6 +487,41 @@ class MARLLayer:
                 action_idx = comm * self.NUM_TASKS + task_id
                 if action_idx < self.action_dim:
                     mask[action_idx] = True
+        return mask
+
+    def _build_mask_tensor(self, obs_flat: torch.Tensor) -> torch.Tensor:
+        """为一批扁平观测 (N, obs_dim) 构造动作掩码（bool, (N, action_dim)）。
+
+        与 select_actions 的掩码逻辑逐条一致，用于 TD target 的动作选择。
+        """
+        device = obs_flat.device
+        n = obs_flat.shape[0]
+        tasks = torch.arange(self.action_dim, device=device) % self.NUM_TASKS  # (A,)
+        mask = torch.zeros((n, self.action_dim), dtype=torch.bool, device=device)
+
+        if self.cfg.use_functional_mask:
+            can_treat = obs_flat[:, 2] >= 0.4
+            has_res = obs_flat[:, 3] > 0.0
+            find_t = tasks == self.TASK_FIND
+            treat_t = tasks == self.TASK_TREAT
+            refill_t = tasks == self.TASK_REFILL
+            mask |= find_t.unsqueeze(0)  # 所有 agent 均可 FIND
+            mask |= (can_treat & has_res).unsqueeze(1) & treat_t.unsqueeze(0)
+            mask |= (can_treat & ~has_res).unsqueeze(1) & refill_t.unsqueeze(0)
+        else:
+            sids = torch.tensor(
+                [self.strategy_assignment.get(a, 0) for a in range(self.num_agents)],
+                dtype=torch.long, device=device,
+            )
+            row_sid = sids[torch.arange(n, device=device) % self.num_agents]
+            for sid, allowed_tasks in self.STRATEGY_ALLOWED_TASKS.items():
+                tmask = torch.zeros(self.action_dim, dtype=torch.bool, device=device)
+                for t in allowed_tasks:
+                    tmask |= tasks == t
+                mask |= (row_sid == sid).unsqueeze(1) & tmask.unsqueeze(0)
+            if self.cfg.use_dynamic_mask and self.dynamic_refill_threshold > 0.0:
+                low = obs_flat[:, 3] < self.dynamic_refill_threshold
+                mask |= low.unsqueeze(1) & (tasks == self.TASK_REFILL).unsqueeze(0)
         return mask
 
     def update_strategy_assignment(self, strategy_dist: np.ndarray):
@@ -666,8 +704,10 @@ class MARLLayer:
             next_roles = None
 
         # === 计算 Q_total（当前） ===
-        # 修复：确保 q_net 在 train 模式，使 NoisyLinear 噪声生效
-        self.q_net.train()
+        # 一致性修复：行为选择使用 μ（q_net.eval()），学习端也统一使用 eval()，
+        # 避免 NoisyLinear 噪声仅在 TD 路径生效造成的行为-目标不一致。
+        self.q_net.eval()
+        self.target_q_net.eval()
         # agent Q 值：(B, num_agents, action_dim)
         q_all = self.q_net(obs.view(B * self.num_agents, -1), role=roles).view(B, self.num_agents, -1)
         # 取实际动作的 Q 值：(B, num_agents)
@@ -682,6 +722,12 @@ class MARLLayer:
         with torch.no_grad():
             # Double DQN：选动作用 online net，估值用 target net
             q_next_online = self.q_net(next_obs.view(B * self.num_agents, -1), role=next_roles).view(B, self.num_agents, -1)
+            if self.cfg.use_action_mask:
+                # 修复：target 动作选择也必须遵守与行为相同的动作掩码
+                next_mask = self._build_mask_tensor(
+                    next_obs.view(B * self.num_agents, -1)
+                ).view(B, self.num_agents, -1)
+                q_next_online = q_next_online.masked_fill(~next_mask, float("-inf"))
             next_actions = q_next_online.argmax(dim=-1)  # (B, num_agents)
             q_next_all = self.target_q_net(next_obs.view(B * self.num_agents, -1), role=next_roles).view(B, self.num_agents, -1)
             q_next_taken = q_next_all.gather(2, next_actions.unsqueeze(-1)).squeeze(-1)

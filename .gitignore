@@ -1,4 +1,4 @@
-﻿# Python
+# Python
 __pycache__/
 *.pyc
 *.pyo
@@ -12,6 +12,7 @@ build/
 .venv/
 venv/
 env/
+src/.venv/
 
 # Model checkpoints and logs
 *.pt
@@ -51,3 +52,15 @@ Thumbs.db
 *.tmp
 *.bak
 *.old
+
+# Manuscript, reports and local experiment artifacts (code-only repository)
+doc/
+downloads/
+AGENTS.old.md
+*.docx
+*.pdf
+experiment_summary.md
+sota_summary.txt
+logs_*.txt
+training_curves_summary.txt
+statistical_tests_*.json

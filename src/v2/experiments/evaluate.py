@@ -45,10 +45,18 @@ logger = logging.getLogger("evaluate_v2")
 
 
 def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
-         num_agents: int = 10, num_casualties: int = 50,
+         num_agents: int = 15, num_casualties: int = 50,
          max_steps: int = 1200, greedy: bool = True, no_mask: bool = False,
-         eval_eps: float = 0.0, functional_mask: bool = False, no_noise: bool = False):
-    """加载 checkpoint 并运行 num_episodes 集评估。"""
+         eval_eps: float = 0.0, functional_mask: bool = False, no_noise: bool = False,
+         map_size: tuple = (30, 30), disaster_severity: str = "medium",
+         num_depots: int = 3, lambda_anchor: float = 0.75,
+         fix_share_reward: bool = False):
+    """加载 checkpoint 并运行 num_episodes 集评估。
+
+    默认环境参数与训练阶段 3（主训练阶段）一致：
+    map_size=(30,30), 15 agents, 50 casualties, 1200 steps, severity=medium,
+    num_depots=3, EGT λ_anchor=0.75（每集 reset 后 p 均匀、λ=anchor）。
+    """
     # 1. 加载 checkpoint
     blob = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     marl_state = blob["marl_state"]
@@ -98,11 +106,8 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
     logger.info(f"model loaded (algo={algo}): obs_dim={DEFAULT_OBS_SPEC.dim}, action_dim={ACTION_DIM}, "
                 f"num_agents={num_agents}, state_dim={STATE_DIM}")
 
-    # 3. EGT 层
-    egt_state = blob.get("egt_state", {})
-    egt = EGTLayer(EGTConfig())
-    if egt_state:
-        egt.p = np.array(egt_state.get("p", [1/3, 1/3, 1/3]), dtype=np.float32)
+    # 3. EGT 层：与训练一致，每集 reset → p=[1/3,1/3,1/3], λ=λ_anchor
+    egt = EGTLayer(EGTConfig(lambda_anchor=lambda_anchor))
 
     # 4. 运行评估
     rr_list = []
@@ -113,9 +118,13 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
     for i in range(num_episodes):
         env = DisasterSim(
             seed=seed + i,
+            map_size=map_size,
             num_agents=num_agents,
             num_casualties=num_casualties,
+            num_depots=num_depots,
             max_steps=max_steps,
+            disaster_severity=disaster_severity,
+            fix_share_reward=fix_share_reward,
         )
         env.egt_signal_fn = egt.get_signal
         env.egt_lambda_fn = egt.get_lambda
@@ -183,6 +192,12 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
         "num_agents": num_agents,
         "num_casualties": num_casualties,
         "max_steps": max_steps,
+        "map_size": list(map_size),
+        "disaster_severity": disaster_severity,
+        "num_depots": num_depots,
+        "lambda_anchor": lambda_anchor,
+        "fix_share_reward": fix_share_reward,
+        "eval_eps": eval_eps,
         "greedy": greedy,
         "rr_mean": round(rr_mean, 4),
         "rr_std": round(rr_std, 4),
@@ -200,9 +215,15 @@ def main():
     p.add_argument("--checkpoint", type=str, required=True, help="checkpoint path")
     p.add_argument("--num_episodes", type=int, default=20)
     p.add_argument("--seed", type=int, default=1000)
-    p.add_argument("--num_agents", type=int, default=10)
+    p.add_argument("--num_agents", type=int, default=15)
     p.add_argument("--num_casualties", type=int, default=50)
     p.add_argument("--max_steps", type=int, default=1200)
+    p.add_argument("--map_size", type=int, nargs=2, default=[30, 30])
+    p.add_argument("--disaster_severity", type=str, default="medium")
+    p.add_argument("--num_depots", type=int, default=3)
+    p.add_argument("--lambda_anchor", type=float, default=0.75)
+    p.add_argument("--fix_share_reward", action="store_true")
+    p.add_argument("--out", type=str, default=None)
     p.add_argument("--no_greedy", action="store_true", help="使用 ε-greedy 而非 greedy")
     p.add_argument("--no_mask", action="store_true", help="关闭动作掩码评估")
     p.add_argument("--eps", type=float, default=0.0, help="评估时 ε-greedy 的 eps（0=纯 greedy）")
@@ -222,10 +243,15 @@ def main():
         eval_eps=args.eps,
         functional_mask=args.functional_mask,
         no_noise=args.no_noise,
+        map_size=tuple(args.map_size),
+        disaster_severity=args.disaster_severity,
+        num_depots=args.num_depots,
+        lambda_anchor=args.lambda_anchor,
+        fix_share_reward=args.fix_share_reward,
     )
 
     out_name = "eval_eps_greedy.json" if args.no_greedy else "eval_greedy.json"
-    out_path = Path(args.checkpoint).parent / out_name
+    out_path = Path(args.out) if args.out else Path(args.checkpoint).parent / out_name
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
     logger.info(f"result saved -> {out_path}")

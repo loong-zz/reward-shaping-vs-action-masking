@@ -23,11 +23,13 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import random
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
+import torch
 
 # 让脚本可独立运行
 SRC = Path(__file__).resolve().parents[2]
@@ -50,6 +52,13 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger("train_v2")
+
+
+def set_seed(seed: int):
+    """统一设置 Python/NumPy/PyTorch 随机种子（网络初始化与噪声采样可复现）。"""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
 
 
 def save_checkpoint(
@@ -108,6 +117,9 @@ def train(
         - "episode_end": 仅 episode 末尾注入 α·λ·Fairness(s)（I2/I3 风格）
     functional_mask: True 启用 FDM，False 禁用（用于 controlled ablation）。
     """
+    # ===== 种子控制 =====
+    set_seed(cfg.seed)
+
     # ===== 4 阶段课程（设计文档 §5.2） =====
     # 每阶段有独立的 lr_mult, eps_start/end, lambda_anchor, num_agents, num_casualties
     curriculum = cfg.curriculum if cfg.curriculum else []
@@ -178,6 +190,7 @@ def train(
         obs_dim=DEFAULT_OBS_SPEC.dim,
         action_dim=ACTION_DIM,
         state_dim=STATE_DIM,
+        seed=cfg.seed,
     )
 
     # 3. 恢复（可选）
@@ -261,6 +274,7 @@ def train(
                     obs_dim=DEFAULT_OBS_SPEC.dim,
                     action_dim=ACTION_DIM,
                     state_dim=STATE_DIM,
+                    seed=cfg.seed,
                 )
             else:
                 logger.info(
