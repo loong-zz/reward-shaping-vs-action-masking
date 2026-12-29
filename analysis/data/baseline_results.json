@@ -1,0 +1,102 @@
+{
+  "random": {
+    "baseline": "random",
+    "num_episodes": 100,
+    "seed": 1000,
+    "map_size": [
+      30,
+      30
+    ],
+    "disaster_severity": "medium",
+    "num_depots": 3,
+    "rr_mean": 0.7188,
+    "rr_std": 0.0881,
+    "dr_mean": 0.2812,
+    "rew_mean": 164.94,
+    "reward_per_step_mean": 0.2982,
+    "steps_mean": 553.2,
+    "shares_mean": 1036.5,
+    "unnecessary_shares_mean": 1029.89,
+    "share_reward_mean": 2073.0
+  },
+  "strict_treat": {
+    "baseline": "strict_treat",
+    "num_episodes": 100,
+    "seed": 1000,
+    "map_size": [
+      30,
+      30
+    ],
+    "disaster_severity": "medium",
+    "num_depots": 3,
+    "rr_mean": 0.8654,
+    "rr_std": 0.1937,
+    "dr_mean": 0.1346,
+    "rew_mean": 53.46,
+    "reward_per_step_mean": 0.1763,
+    "steps_mean": 303.3,
+    "shares_mean": 0.0,
+    "unnecessary_shares_mean": 0.0,
+    "share_reward_mean": 0.0
+  },
+  "fcfs": {
+    "baseline": "fcfs",
+    "num_episodes": 100,
+    "seed": 1000,
+    "map_size": [
+      30,
+      30
+    ],
+    "disaster_severity": "medium",
+    "num_depots": 3,
+    "rr_mean": 0.8548,
+    "rr_std": 0.1989,
+    "dr_mean": 0.1452,
+    "rew_mean": 99.26,
+    "reward_per_step_mean": 0.3121,
+    "steps_mean": 318.0,
+    "shares_mean": 342.47,
+    "unnecessary_shares_mean": 338.04,
+    "share_reward_mean": 684.94
+  },
+  "greedy": {
+    "baseline": "greedy",
+    "num_episodes": 100,
+    "seed": 1000,
+    "map_size": [
+      30,
+      30
+    ],
+    "disaster_severity": "medium",
+    "num_depots": 3,
+    "rr_mean": 0.7502,
+    "rr_std": 0.1908,
+    "dr_mean": 0.2498,
+    "rew_mean": 64.56,
+    "reward_per_step_mean": 0.1355,
+    "steps_mean": 476.4,
+    "shares_mean": 172.41,
+    "unnecessary_shares_mean": 170.85,
+    "share_reward_mean": 344.82
+  },
+  "priority": {
+    "baseline": "priority",
+    "num_episodes": 100,
+    "seed": 1000,
+    "map_size": [
+      30,
+      30
+    ],
+    "disaster_severity": "medium",
+    "num_depots": 3,
+    "rr_mean": 0.8402,
+    "rr_std": 0.1917,
+    "dr_mean": 0.1598,
+    "rew_mean": 50.09,
+    "reward_per_step_mean": 0.1434,
+    "steps_mean": 349.3,
+    "shares_mean": 0.0,
+    "unnecessary_shares_mean": 0.0,
+    "share_reward_mean": 0.0
+  }
+}

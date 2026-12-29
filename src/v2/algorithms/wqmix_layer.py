@@ -119,6 +119,7 @@ class WQMIXLayer(MARLLayer):
         config: Optional[WQMIXConfig] = None,
         state_dim: int = 0,
         device: str = "cpu",
+        seed: int = 42,
     ):
         # 调用父类构造（会创建 QMIXMixer，随后替换为 WQMIXMixer）
         super().__init__(
@@ -128,6 +129,7 @@ class WQMIXLayer(MARLLayer):
             config=config or WQMIXConfig(),
             state_dim=state_dim,
             device=device,
+            seed=seed,
         )
 
         # 替换 mixer 为 WQMIXMixer（允许负权重）

@@ -1,210 +1,153 @@
-# Functional Differentiation Masking in QMIX-Based Cooperative MARL: A Controlled Ablation and Implementation Audit for Disaster Medical Resource Allocation
+# Reward Shaping vs Action Masking (DisasterSim v2 / QMIX)
 
-This repository contains the source code, experiment scripts, corrected-rerun evaluation data, and manuscript artifacts for a controlled ablation and implementation audit of a role-based Functional Differentiation Mask (FDM) in QMIX-based cooperative MARL for disaster-time medical resource allocation.
+Code, tests, analysis scripts and per-seed evaluation JSON for a seeded
+single-simulator study of a role-based Functional Differentiation Mask (FDM)
+in QMIX for disaster medical resource allocation, together with an
+implementation audit of the experimental pipeline.
 
-## Scope
+This repository contains **no manuscript files**. The reported checkpoints
+were trained before the EGT reset-ordering fix (see "Known protocol notes");
+the released code fixes the ordering and is used for all evaluations reported
+in the paper.
 
-- All 86 trained models use QMIX; WQMIX and QPLEX are not evaluated in this study.
-- FDM is a role-based action mask conditioned on agent type and resource level (DRONE -> {FIND}; VEHICLE/PERSONNEL with resources -> {TREAT, FIND}; without resources -> {REFILL, FIND}; SHARE excluded for all types).
-- When FDM is off, the base EGT-strategy mask remains active (FAIR: TREAT+REFILL; EFFICIENT: FIND+SHARE; BALANCED: SHARE+REFILL). FDM off is therefore not a mask-free baseline.
-- The design contains no FDM off x alpha > 0 cell; reward shaping as a replacement for FDM is not tested.
-
-## Key findings
-
-1. **Controlled FDM ablation (EGT fixed, alpha=0, identical training, n=5).** Turning FDM off while retaining the base strategy mask reduces the greedy rescue rate by 53.1 percentage points (p=0.0028, d_z=+2.93; epsilon-greedy p=0.0013, d_z=+3.59), surviving implementation correction.
-2. **Implementation-audit case study.** An apparent reward-shaping "instability zone" survived an n=3 to n=5 seed expansion (Fisher p=0.017) but disappeared after correcting two exploration-implementation defects (0/10; Fisher p=1.0; NoisyLinear mode switch, exploration RNG binding).
-3. **Shaping sweep under FDM on.** No statistically significant improvement over alpha=0 was detected (all p >= 0.17 before correction); equivalence was not established.
-4. **Secondary evidence.** Train-eval gap 0.34-0.37 in non-collapsed corrected configurations (training RR 0.94-0.98); a SHARE reward patch (exploratory n=3) reduces evaluation reward from 229 to 54 (~76%) and raises greedy RR from 0.001 to 0.371 without reaching the FDM-on reference (0.6079 +/- 0.0134, n=5).
-
-## Corrected figures
-
-`doc/ieee_access/regen_figures.py` aggregates per-run `eval_greedy.json`, `eval_eps_greedy.json`, and `training.jsonl` into `doc/ieee_access/rerun_stats.json` and regenerates Figures 1-4 in `doc/ieee_access/figures/`.
-
-## Repository Structure
+## Layout
 
 ```
-egt-marl-emergency-response/
-├── README.md                          # This file
-├── .gitignore
-├── requirements.txt                   # Python dependencies
-├── experiment_summary.md             # Complete experiment results and statistical tests
-├── statistical_tests_e4_rerun.json    # E4 bug-correction rerun statistical results
-│
-├── src/v2/                            # Core source code (v2)
-│   ├── algorithms/                    # Algorithm implementations
-│   │   ├── marl_layer.py              #   MARL network layer (QMIX/WQMIX/QPLEX)
-│   │   ├── egt_layer.py                #   EGT observation layer
-│   │   ├── qplex_layer.py             #   QPLEX duplex dueling network
-│   │   ├── wqmix_layer.py             #   WQMIX weighted optimizer
-│   │   └── anti_spoofing.py            #   Anti-spoofing utilities
-│   │
-│   ├── environments/                  # Simulation environment
-│   │   ├── disaster_sim.py            #   DisasterSim v2 environment
-│   │   └── behaviors.py               #   Agent behavior definitions
-│   │
-│   ├── experiments/                   # Experiment and analysis scripts
-│   │   ├── train.py                    #   Training script
-│   │   ├── evaluate.py                 #   Evaluation script
-│   │   ├── run_e1_alpha_sweep.py      #   E1: α-sweep experiment
-│   │   ├── run_e2_fdm_ablation.py     #   E2: FDM controlled ablation
-│   │   ├── run_e3_seed_extension.py   #   E3: Seed extension study
-│   │   ├── run_e4_rerun.py            #   E4: Bug-correction rerun
-│   │   ├── statistical_tests_e1_e2.py #   Statistical tests for E1/E2
-│   │   ├── statistical_tests_e3.py    #   Statistical tests for E3
-│   │   ├── statistical_tests_e4_rerun.py # Statistical tests for E4
-│   │   ├── generate_paper_figures.py  #   Figure generation
-│   │   └── ...
-│   │
-│   ├── utils/                         # Utility modules
-│   │   ├── config.py                  #   Configuration management
-│   │   ├── env_spec.py                #   Environment specifications
-│   │   ├── replay_buffer.py           #   Experience replay buffer
-│   │   ├── seeding.py                 #   Seeding utilities
-│   │   ├── movement_policy.py        #   Movement policy
-│   │   ├── padding.py                 #   Padding utilities
-│   │   └── training_curve.py          #   Training curve visualization
-│   │
-│   └── tests/                         # Unit tests
-│
-├── doc/                               # Paper and documentation
-│   ├── v2/                            # Paper drafts (v2)
-│   │   ├── paper_draft_cn_v2.md       #   Chinese paper draft
-│   │   ├── paper_draft_v2.md          #   English paper draft
-│   │   └── paper_outline_v2.md        #   Paper outline
-│   ├── figures/                       # Paper figures
-│   │   ├── fig1_alpha_sweep.{pdf,png}
-│   │   ├── fig2_fdm_ablation.{pdf,png}
-│   │   ├── fig3_train_eval_gap.{pdf,png}
-│   │   └── fig4_reward_hacking.{pdf,png}
-│   └── latex_v2/                      # LaTeX version (English)
-│       ├── main.tex
-│       └── references.bib
-│
-└── tests/                             # Integration tests
+src/
+  v2/
+    algorithms/       QMIX (MARL layer), EGT layer, WQMIX/QPLEX (not used in paper)
+    environments/     DisasterSim v2
+    experiments/      train.py, evaluate.py, evaluate_baselines.py
+    utils/            config, env spec, replay buffer, episode reset helper
+    tests/            unit and regression tests (122 tests)
+  utils/
+    fairness.py       Gini coefficient used by the environment
+analysis/
+  analyze.py          seed-level statistics and figures from analysis/data
+  data/reeval/        per-run evaluation JSON (greedy and eps-greedy)
+  data/training_summary.json
+  data/baseline_results.json
+  data/determinism.json
+  results/            generated corrected_stats.json
+  figures/            generated figures
 ```
 
-## Requirements
+## Environment
 
-- Python 3.10+
-- PyTorch 1.12+
-- NumPy, SciPy, Pandas, Matplotlib
-- See `requirements.txt` for full list
-
-## Installation
+Tested with Python 3.10–3.13, PyTorch CPU, NumPy 2.x.
 
 ```bash
-# Clone the repository
-git clone https://github.com/<your-username>/egt-marl-emergency-response.git
-cd egt-marl-emergency-response
-
-# Create virtual environment
-python -m venv .venv
-
-# Activate (Windows PowerShell)
-.venv\Scripts\Activate.ps1
-# Or (Linux/macOS)
-# source .venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-## Usage
+## Quick commands
 
-### Run E1: Reward Shaping α-Sweep
+Run all tests:
 
 ```bash
-python src/v2/experiments/run_e1_alpha_sweep.py --dry_run    # Check config
-python src/v2/experiments/run_e1_alpha_sweep.py               # Execute
+python -m pytest src/v2/tests -q
 ```
 
-### Run E2: FDM Controlled Ablation
+Train one FDM-on run (seed 42, 700 episodes):
 
 ```bash
-python src/v2/experiments/run_e2_fdm_ablation.py --dry_run
-python src/v2/experiments/run_e2_fdm_ablation.py
+OMP_NUM_THREADS=1 python -m src.v2.experiments.train \
+  --save_dir train_v2_corrected_fdmon_s42 --seed 42 \
+  --functional_mask 1 --fairness_alpha 0.0 --fairness_mode none --egt_mode dynamic
 ```
 
-### Run E3: Seed Extension
+FDM off uses `--functional_mask 0`; SHARE-fix adds `--fix_share_reward`
+(training-time reward patch only).
+
+Evaluate a checkpoint (greedy; ε-greedy adds `--no_greedy --eps 0.05`):
 
 ```bash
-python src/v2/experiments/run_e3_seed_extension.py
+OMP_NUM_THREADS=1 python -m src.v2.experiments.evaluate \
+  --checkpoint train_v2_corrected_fdmon_s42/best.pt \
+  --num_episodes 100 --seed 1000 --model_seed 42 \
+  --num_agents 15 --num_casualties 50 --max_steps 1200 \
+  --map_size 30 30 --disaster_severity medium --num_depots 3 \
+  --lambda_anchor 0.75 \
+  --out reeval/train_v2_corrected_fdmon_s42__greedy.json
 ```
 
-### Run E4: Bug-Correction Rerun
+All models—including SHARE-fix—are evaluated under the **original reward**
+(`fix_share_reward=False`); do not pass `--fix_share_reward` at evaluation
+time when reproducing the paper's tables. Evaluation JSON records the seed
+range (1000–1099), model seed, grid, max steps, mask flag, reward mode, steps,
+reward per step (mean episode reward divided by mean episode steps),
+SHARE/unnecessary-transfer counts, SHARE bonus and action fractions.
+
+Evaluate the `strict_treat` rule baseline and other heuristics under the same
+protocol:
 
 ```bash
-python src/v2/experiments/run_e4_rerun.py --dry_run
-python src/v2/experiments/run_e4_rerun.py
+OMP_NUM_THREADS=1 python -m src.v2.experiments.evaluate_baselines \
+  --baseline all --num_episodes 100 --seed 1000 \
+  --map_size 30 30 --disaster_severity medium --num_depots 3 \
+  --save_dir baseline_results
 ```
 
-### Statistical Tests
+Reproduce statistics and figures from the archived per-seed JSON:
 
 ```bash
-# E1/E2 tests
-python src/v2/experiments/statistical_tests_e1_e2.py
-
-# E3 tests
-python src/v2/experiments/statistical_tests_e3.py
-
-# E4 rerun tests
-python src/v2/experiments/statistical_tests_e4_rerun.py
+python analysis/analyze.py
 ```
 
-### Generate Figures
+This writes `analysis/results/corrected_stats.json` and the three figures
+under `analysis/figures/`.
 
-```bash
-python src/v2/experiments/generate_paper_figures.py
-```
+## Reported conditions
 
-### Evaluate a Trained Model
+| Condition | Seeds | Training flag | Evaluation reward |
+|---|---|---|---|
+| FDM on | 42–51 | `functional_mask=1` | original (`fix_share_reward=False`) |
+| FDM off | 42–51 | `functional_mask=0` | original |
+| FDM off + SHARE-fix | 42–46 | `functional_mask=0, fix_share_reward=True` | original |
+| Duplicate FDM on seed 42 | 42 | `functional_mask=1` | determinism check |
 
-```bash
-python src/v2/experiments/evaluate.py --model_path <path> --mode greedy --episodes 100
-```
+All runs use 700 episodes (200/300/200 curriculum), 30×30 grid, 15 agents and
+50 casualties in the final phase, batch size 32, replay capacity 50,000,
+γ = 0.99, and paired seeds. Episode length depends on the mask, so realised
+environment steps and gradient updates differ between FDM on and FDM off;
+`analysis/data/training_summary.json` records the realised exposure.
 
-## Experiment Design
+## Implementation notes
 
-| Experiment | Description | Runs |
-|---|---|---|
-| E1 | α-sweep over {0, 0.05, 0.1, 0.3, 0.5, 1, 2, 3, 4, 5} × 3 seeds | 30 |
-| E2 | FDM on/off × 3 EGT modes × 3 seeds (controlled ablation) | 18 |
-| E3 | Seed extension: +2 seeds for critical cells | 10 |
-| E4 | Bug-correction rerun: NoisyLinear + RNG + SHARE-fix | 28 |
-| **Total** | | **86** |
+- **Mask semantics:** the same mask (`_build_mask_tensor`) is used for
+  behaviour selection and for the next-state argmax in the Double-DQN target.
+  FDM excludes SHARE for all types; when FDM is off the base strategy mask
+  (FAIR / EFFICIENT / BALANCED) is retained, with dynamic REFILL allowed below
+  a 20% resource ratio.
+- **Exploration:** NoisyLinear is instantiated but kept in `eval()` (μ-only)
+  in both behaviour selection and TD learning; exploration is ε-greedy.
+- **Seeding:** `set_seed` seeds Python, NumPy and PyTorch; the environment,
+  exploration RNG and replay sampler are bound to the run seed. Evaluation
+  takes an explicit `--model_seed` (42 in the paper).
+- **Reset order:** `reset_episode(env, egt)` resets EGT before `env.reset()`
+  so the first observation uses uniform `p` and the phase `λ` anchor.
+- **SHARE-fix:** `fix_share_reward` changes the training reward so SHARE pays
+  only when the recipient lacks the resource. It is a reward-patch
+  intervention, not a SHARE-removal component ablation. Evaluation under the
+  original reward shows the policy still performs many unnecessary transfers.
+- **Metadata:** training logs record seed, grid, max steps, mask/reward flags,
+  per-episode and cumulative TD updates; checkpoints carry `run_meta`;
+  evaluation JSON records seed/model seed/reward mode/process counts.
 
-## Key Implementation Details
+## Known protocol notes
 
-### Bug Corrections (E4)
-
-Two implementation bugs were identified during implementation audit:
-
-1. **NoisyLinear noise never activated**: The training loss computation path was missing a `train()` mode call, causing NoisyLinear noise parameters to remain fixed — exploration effectively relied solely on ε-greedy.
-
-2. **Exploration RNG pinned**: The exploration RNG was initialized with a fixed seed=42 instead of being bound to the training seed, making exploration trajectories highly correlated across different training seeds.
-
-**Fixes applied:**
-- Added `self.q_net.train()` before forward computation in `compute_td_loss`
-- Changed `default_rng(42)` to `default_rng(self.train_seed)`
-- Added `fix_share_reward` option: SHARE action gives +2 only when the receiver currently lacks that resource
-
-## Citation
-
-If you use this code or build upon our work, please cite:
-
-```bibtex
-@article{anonymous2026reward,
-  title={Reward Shaping vs Action Masking in Monotonic MARL: A Controlled Empirical Study on Disaster Medical Resource Allocation},
-  author={Anonymous},
-  journal={Under review},
-  year={2026}
-}
-```
+1. The 25 reported checkpoints were trained with the earlier reset ordering
+   (`env.reset()` before `egt.reset()`); the first observation of each episode
+   therefore used the previous episode's evolved EGT state. The released code
+   fixes the ordering and all reported evaluations use the corrected ordering,
+   but the checkpoints were not retrained.
+2. The reported FDM on/off contrast shares the same 700-episode budget and
+   paired seeds, but not the same realised environment steps or gradient
+   updates (episode length depends on the mask). It is reported as a
+   comparative, not a fixed-budget, ablation.
+3. No component ablation, fixed-budget sensitivity experiment, pure mask-free
+   learned baseline or second algorithm/simulator was run.
 
 ## License
 
-This project is licensed for academic research use. See the paper for details.
-
-## Contact
-
-For questions about the code or experiments, please open an issue on this repository.
+MIT License; see [LICENSE](LICENSE).

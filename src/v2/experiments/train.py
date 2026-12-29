@@ -41,6 +41,7 @@ from v2.algorithms.egt_layer import EGTLayer, EGTConfig
 from v2.algorithms.marl_layer import MARLLayer, MARLConfig
 from v2.utils.env_spec import ACTION_DIM, DEFAULT_OBS_SPEC
 from v2.utils.config import TrainingConfig
+from v2.utils.episode_utils import reset_episode
 from v2.utils.replay_buffer import ReplayBuffer, Transition
 
 #: QMIX 全局状态维度（与 DisasterSim.GLOBAL_STATE_DIM 一致）
@@ -62,9 +63,10 @@ def set_seed(seed: int):
 
 
 def save_checkpoint(
-    marl: MARLLayer, egt: EGTLayer, episode: int, save_dir: Path, metrics: dict
+    marl: MARLLayer, egt: EGTLayer, episode: int, save_dir: Path, metrics: dict,
+    run_meta: dict | None = None,
 ):
-    """保存 checkpoint（直接用 torch.save）。"""
+    """保存 checkpoint（直接用 torch.save），并写入环境/运行元数据。"""
     import torch
     save_dir.mkdir(parents=True, exist_ok=True)
     ckpt = save_dir / f"checkpoint_ep_{episode}.pt"
@@ -73,6 +75,7 @@ def save_checkpoint(
         "egt_state": egt.get_state_dict(),
         "episode": episode,
         "metrics": metrics,
+        "run_meta": run_meta or {},
     }, ckpt)
     logger.info(f"saved checkpoint -> {ckpt}")
     return ckpt
@@ -119,6 +122,24 @@ def train(
     """
     # ===== 种子控制 =====
     set_seed(cfg.seed)
+    run_meta = {
+        "seed": int(cfg.seed),
+        "map_size": list(cfg.map_size),
+        "max_steps_per_episode": int(cfg.max_steps_per_episode),
+        "num_episodes": int(cfg.num_episodes),
+        "num_agents": int(cfg.num_agents),
+        "num_casualties": int(cfg.num_casualties),
+        "buffer_size": int(cfg.buffer_size),
+        "batch_size": int(cfg.batch_size),
+        "gamma": float(cfg.gamma),
+        "learning_rate": float(cfg.learning_rate),
+        "eps_decay_steps": int(cfg.eps_decay_steps),
+        "functional_mask": bool(functional_mask),
+        "fix_share_reward": bool(fix_share_reward),
+        "fairness_alpha": float(fairness_alpha),
+        "fairness_mode": str(fairness_mode),
+        "egt_mode": str(egt_mode),
+    }
 
     # ===== 4 阶段课程（设计文档 §5.2） =====
     # 每阶段有独立的 lr_mult, eps_start/end, lambda_anchor, num_agents, num_casualties
@@ -198,9 +219,12 @@ def train(
     if resume:
         start_ep = load_checkpoint(marl, egt, Path(resume))
 
-    # 4. 日志 JSONL
+    # 4. 日志 JSONL + 运行元数据
     log_path = save_dir / "training.jsonl"
     save_dir.mkdir(parents=True, exist_ok=True)
+    (save_dir / "run_meta.json").write_text(
+        json.dumps(run_meta, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     log_f = open(log_path, "a", encoding="utf-8")
 
     best_rescue_rate = 0.0
@@ -208,6 +232,8 @@ def train(
     # α=0.1：新 RR 占 10%，历史 EMA 占 90%，平滑短期波动
     ema_rr = 0.0
     best_ema_rr = 0.0
+    cum_env_steps = 0
+    cum_td_updates = 0
     t0 = time.time()
 
     # 5. 主循环
@@ -283,11 +309,13 @@ def train(
                     f"lambda_anchor={egt.cfg.lambda_anchor}"
                 )
 
-        obs_dict, info = env.reset()
-        egt.reset()
+        # 修复：先 reset EGT，再 reset 环境，使 episode 首个观测也使用
+        # uniform p 与当前阶段 lambda_anchor，而不是上一集演化后的 p/λ。
+        obs_dict, info = reset_episode(env, egt)
 
         ep_reward_sum = 0.0
         ep_steps = 0
+        td_updates_this_ep = 0
         last_obs_dict = obs_dict
         last_state = env.get_global_state()
         rescued_this_ep = 0
@@ -301,6 +329,7 @@ def train(
             # step
             next_obs_dict, reward_dict, terminated, truncated, info = env.step(actions)
             ep_steps += 1
+            cum_env_steps += 1
             next_state = env.get_global_state()
 
             # per-agent 个体奖励
@@ -352,6 +381,8 @@ def train(
                 # P1-2: 更新 PER 优先级
                 if "indices" in batch and hasattr(buffer, 'update_priorities'):
                     buffer.update_priorities(batch["indices"], td_errors)
+                td_updates_this_ep += 1
+                cum_td_updates += 1
 
             last_obs_dict = next_obs_dict
             last_state = next_state
@@ -418,6 +449,14 @@ def train(
             "p_fair": round(float(egt.p[0]), 4),
             "p_efficient": round(float(egt.p[1]), 4),
             "p_balanced": round(float(egt.p[2]), 4),
+            "td_updates": td_updates_this_ep,
+            "cum_env_steps": cum_env_steps,
+            "cum_td_updates": cum_td_updates,
+            "seed": int(cfg.seed),
+            "map_size": list(cfg.map_size),
+            "max_steps": int(cfg.max_steps_per_episode),
+            "fix_share_reward": bool(fix_share_reward),
+            "functional_mask": bool(functional_mask),
         }
         log_f.write(json.dumps(record, ensure_ascii=False) + "\n")
         log_f.flush()
@@ -431,7 +470,7 @@ def train(
             )
 
         if (ep + 1) % checkpoint_interval == 0:
-            save_checkpoint(marl, egt, ep + 1, save_dir, record)
+            save_checkpoint(marl, egt, ep + 1, save_dir, record, run_meta)
             # v21: EMA 平滑 best 选择
             # 只在最终阶段（全量伤员）跟踪 best 模型
             if cur_casualties >= cfg.num_casualties:
@@ -452,6 +491,7 @@ def train(
                         "episode": ep + 1,
                         "rescue_rate": rescue_rate,
                         "ema_rescue_rate": ema_rr,
+                        "run_meta": run_meta,
                     }, best_path)
                     logger.info(f"new best EMA-RR={ema_rr:.2%} (raw={rescue_rate:.2%}) -> {best_path}")
 
@@ -459,7 +499,7 @@ def train(
     # 终态 checkpoint
     final_rescue_rate = locals().get("rescue_rate", best_rescue_rate)
     save_checkpoint(marl, egt, cfg.num_episodes, save_dir,
-                   {"final": True, "rescue_rate": final_rescue_rate})
+                   {"final": True, "rescue_rate": final_rescue_rate}, run_meta)
     logger.info(f"training done. best_rescue_rate={best_rescue_rate:.2%}")
 
     # 自动生成 dashboard.png + summary.png

@@ -118,6 +118,7 @@ class QPLEXLayer(MARLLayer):
         config: Optional[QPLEXConfig] = None,
         state_dim: int = 0,
         device: str = "cpu",
+        seed: int = 42,
     ):
         # 调用父类构造（会创建 QMIXMixer，随后替换为 QPLEXMixer）
         super().__init__(
@@ -127,6 +128,7 @@ class QPLEXLayer(MARLLayer):
             config=config or QPLEXConfig(),
             state_dim=state_dim,
             device=device,
+            seed=seed,
         )
 
         # 替换 mixer 为 QPLEXMixer（dueling 分解）

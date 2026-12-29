@@ -223,27 +223,36 @@ def evaluate_baseline(
     num_casualties: int = 50,
     max_steps: int = 1200,
     seed: int = 1000,
+    map_size: tuple = (30, 30),
+    disaster_severity: str = "medium",
+    num_depots: int = 3,
 ):
-    """运行启发式基线评估。"""
+    """运行启发式基线评估（默认环境协议与 evaluate.py 一致）。"""
     policy_cls = POLICY_MAP[baseline_name]
 
     rr_list, dr_list, steps_list = [], [], []
+    rew_list, shares_list, unnecessary_list, share_reward_list = [], [], [], []
 
     for i in range(num_episodes):
         env = DisasterSim(
             seed=seed + i,
+            map_size=map_size,
             num_agents=num_agents,
             num_casualties=num_casualties,
+            num_depots=num_depots,
             max_steps=max_steps,
+            disaster_severity=disaster_severity,
         )
         obs_dict, info = env.reset()
         policy = policy_cls(num_agents=num_agents, seed=seed + i)
         ep_steps = 0
+        ep_rew = 0.0
 
         for step in range(max_steps):
             actions = policy.select_actions(env)
             obs_dict, reward_dict, terminated, truncated, info = env.step(actions)
             ep_steps += 1
+            ep_rew += float(np.mean([reward_dict.get(a, 0.0) for a in range(num_agents)]))
             if terminated or truncated:
                 break
 
@@ -255,6 +264,10 @@ def evaluate_baseline(
         rr_list.append(rr)
         dr_list.append(dr)
         steps_list.append(ep_steps)
+        rew_list.append(ep_rew)
+        shares_list.append(int(env.statistics.get("total_shares", 0)))
+        unnecessary_list.append(int(env.statistics.get("total_unnecessary_shares", 0)))
+        share_reward_list.append(float(env.statistics.get("total_share_reward", 0.0)))
 
         if (i + 1) % 20 == 0 or i == num_episodes - 1:
             logger.info(
@@ -266,21 +279,35 @@ def evaluate_baseline(
     rr_std = float(np.std(rr_list))
     dr_mean = float(np.mean(dr_list))
     steps_mean = float(np.mean(steps_list))
+    rew_mean = float(np.mean(rew_list))
+    # 每步奖励 = 平均 episode 累计奖励 / 平均 episode 步数（与 rew_mean、
+    # steps_mean 两列一致）。
+    reward_per_step_mean = float(rew_mean / steps_mean) if steps_mean > 0 else 0.0
 
     logger.info("=" * 60)
     logger.info(f"[{baseline_name}] Summary (n={num_episodes})")
     logger.info(f"  Rescue Rate:  {rr_mean:.2%} ± {rr_std:.2%}")
     logger.info(f"  Death Rate:   {dr_mean:.2%}")
+    logger.info(f"  Avg Reward:   {rew_mean:.1f}  per-step={reward_per_step_mean:.3f}")
     logger.info(f"  Avg Steps:    {steps_mean}")
     logger.info("=" * 60)
 
     return {
         "baseline": baseline_name,
         "num_episodes": num_episodes,
-        "rr_mean": rr_mean,
-        "rr_std": rr_std,
-        "dr_mean": dr_mean,
-        "steps_mean": steps_mean,
+        "seed": seed,
+        "map_size": list(map_size),
+        "disaster_severity": disaster_severity,
+        "num_depots": num_depots,
+        "rr_mean": round(rr_mean, 4),
+        "rr_std": round(rr_std, 4),
+        "dr_mean": round(dr_mean, 4),
+        "rew_mean": round(rew_mean, 2),
+        "reward_per_step_mean": round(reward_per_step_mean, 4),
+        "steps_mean": round(steps_mean, 1),
+        "shares_mean": round(float(np.mean(shares_list)), 2),
+        "unnecessary_shares_mean": round(float(np.mean(unnecessary_list)), 2),
+        "share_reward_mean": round(float(np.mean(share_reward_list)), 2),
         "rr_list": rr_list,
     }
 
@@ -292,6 +319,9 @@ def main():
     parser.add_argument("--num_casualties", type=int, default=50)
     parser.add_argument("--max_steps", type=int, default=1200)
     parser.add_argument("--seed", type=int, default=1000)
+    parser.add_argument("--map_size", type=int, nargs=2, default=[30, 30])
+    parser.add_argument("--disaster_severity", type=str, default="medium")
+    parser.add_argument("--num_depots", type=int, default=3)
     parser.add_argument(
         "--baseline", type=str, default="all",
         choices=["all", "random", "strict_treat", "fcfs", "greedy", "priority"],
@@ -311,6 +341,9 @@ def main():
             num_casualties=args.num_casualties,
             max_steps=args.max_steps,
             seed=args.seed,
+            map_size=tuple(args.map_size),
+            disaster_severity=args.disaster_severity,
+            num_depots=args.num_depots,
         )
         results[name] = result
 

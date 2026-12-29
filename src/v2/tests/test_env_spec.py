@@ -48,9 +48,9 @@ def test_constants_match_design_doc():
 # ---------- 2. ObservationSpec.dim ----------
 
 def test_default_obs_spec_dim():
-    """默认 K_max=3 时 obs_dim = 10 + 15 + 15 + 12 = 52。"""
-    assert DEFAULT_OBS_SPEC.dim == 52, (
-        f"expected 52 (= 10 + 5·3 + 5·3 + 4·3), got {DEFAULT_OBS_SPEC.dim}"
+    """默认 K_max=3 时 obs_dim = 5 + 21 + 15 + 12 + 3 + 2 = 58。"""
+    assert DEFAULT_OBS_SPEC.dim == 58, (
+        f"expected 58 (= 5 + 7·3 + 5·3 + 4·3 + 3 + 2), got {DEFAULT_OBS_SPEC.dim}"
     )
 
 
@@ -64,8 +64,8 @@ def test_obs_spec_k5_dim():
     spec = ObservationSpec(
         k_max_casualties=5, k_max_agents=2, k_max_depots=4
     )
-    # 10 + 5·5 + 5·2 + 4·4 = 10 + 25 + 10 + 16 = 61
-    assert spec.dim == 61
+    # 5 + 7·5 + 5·2 + 4·4 + 3 + 2 = 5 + 35 + 10 + 16 + 3 + 2 = 71
+    assert spec.dim == 71
 
 
 # ---------- 3. ActionSpec encode/decode ----------
@@ -135,7 +135,7 @@ def test_obs_slice_index_sums_to_dim():
     spec = DEFAULT_OBS_SPEC
     idx = spec.slice_index()
     assert idx["self_state"][1] - idx["self_state"][0] == 5
-    assert idx["casualties"][1] - idx["casualties"][0] == 15
+    assert idx["casualties"][1] - idx["casualties"][0] == 21
     assert idx["agents"][1] - idx["agents"][0] == 15
     assert idx["depots"][1] - idx["depots"][0] == 12
     assert idx["egt"][1] - idx["egt"][0] == 3

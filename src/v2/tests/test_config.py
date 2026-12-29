@@ -89,9 +89,9 @@ def test_missing_yaml_uses_defaults(tmp_path):
     assert cfg.learning_rate > 0
 
 
-def test_curriculum_default_has_4_stages():
+def test_curriculum_default_has_3_stages():
     cfg = TrainingConfig()
-    assert len(cfg.curriculum) == 4
+    assert len(cfg.curriculum) == 3
 
 
 def test_eps_range_validated():

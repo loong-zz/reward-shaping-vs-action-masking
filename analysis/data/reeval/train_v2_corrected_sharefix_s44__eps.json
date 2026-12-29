@@ -1,0 +1,40 @@
+{
+  "checkpoint": "runs/train_v2_corrected_sharefix_s44/best.pt",
+  "num_episodes": 100,
+  "seed": 1000,
+  "model_seed": 42,
+  "eval_episode_seeds": [
+    1000,
+    1099
+  ],
+  "num_agents": 15,
+  "num_casualties": 50,
+  "max_steps": 1200,
+  "map_size": [
+    30,
+    30
+  ],
+  "disaster_severity": "medium",
+  "num_depots": 3,
+  "lambda_anchor": 0.75,
+  "fix_share_reward": false,
+  "eval_eps": 0.05,
+  "greedy": false,
+  "rr_mean": 0.511,
+  "rr_std": 0.1641,
+  "dr_mean": 0.489,
+  "rew_mean": 209.44,
+  "steps_mean": 560.0,
+  "reward_per_step_mean": 0.374,
+  "shares_mean": 1515.62,
+  "unnecessary_shares_mean": 1513.61,
+  "share_reward_mean": 3031.24,
+  "action_fractions": {
+    "find": 0.022,
+    "treat": 0.2891,
+    "share": 0.57,
+    "refill": 0.119
+  },
+  "best_rr": 0.84,
+  "worst_rr": 0.12
+}

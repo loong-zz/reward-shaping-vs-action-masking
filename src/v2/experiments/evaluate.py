@@ -27,6 +27,7 @@ from v2.algorithms.qplex_layer import QPLEXLayer, QPLEXConfig
 from v2.algorithms.egt_layer import EGTLayer, EGTConfig
 from v2.utils.env_spec import ACTION_DIM, DEFAULT_OBS_SPEC
 from v2.utils.config import TrainingConfig
+from v2.utils.episode_utils import reset_episode
 
 STATE_DIM = 12
 
@@ -45,6 +46,7 @@ logger = logging.getLogger("evaluate_v2")
 
 
 def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
+         model_seed: int = 42,
          num_agents: int = 15, num_casualties: int = 50,
          max_steps: int = 1200, greedy: bool = True, no_mask: bool = False,
          eval_eps: float = 0.0, functional_mask: bool = False, no_noise: bool = False,
@@ -101,6 +103,7 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
         num_agents=num_agents,
         config=marl_cfg,
         state_dim=STATE_DIM,
+        seed=model_seed,
     )
     marl.load_state_dict(marl_state)
     logger.info(f"model loaded (algo={algo}): obs_dim={DEFAULT_OBS_SPEC.dim}, action_dim={ACTION_DIM}, "
@@ -114,6 +117,12 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
     dr_list = []
     rew_list = []
     steps_list = []
+    shares_list = []
+    unnecessary_shares_list = []
+    share_reward_list = []
+    # 按 task_id 统计动作次数（动作布局 action_idx = comm * NUM_TASKS + task）
+    task_counts = np.zeros(4, dtype=np.int64)
+    total_action_count = 0
 
     for i in range(num_episodes):
         env = DisasterSim(
@@ -129,8 +138,9 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
         env.egt_signal_fn = egt.get_signal
         env.egt_lambda_fn = egt.get_lambda
 
-        obs_dict, info = env.reset()
-        egt.reset()
+        # 修复：先 reset EGT，再 reset 环境，保证 episode 的首个观测也使用
+        # uniform p 与 lambda_anchor，而不是上一集演化后的 p/λ。
+        obs_dict, info = reset_episode(env, egt)
         ep_rew = 0.0
         ep_steps = 0
 
@@ -142,6 +152,9 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
                 actions = marl.select_actions(obs_dict, greedy=False, eps=eval_eps, use_noise=not no_noise)
             else:
                 actions = marl.select_actions(obs_dict, greedy=greedy, use_noise=not no_noise)
+            for a in actions.values():
+                task_counts[int(a) % 4] += 1
+                total_action_count += 1
             next_obs_dict, reward_dict, terminated, truncated, info = env.step(actions)
             ep_steps += 1
             per_agent_rew = np.mean([reward_dict.get(a, 0.0) for a in range(num_agents)])
@@ -162,6 +175,9 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
         dr_list.append(dr)
         rew_list.append(ep_rew)
         steps_list.append(ep_steps)
+        shares_list.append(int(env.statistics.get("total_shares", 0)))
+        unnecessary_shares_list.append(int(env.statistics.get("total_unnecessary_shares", 0)))
+        share_reward_list.append(float(env.statistics.get("total_share_reward", 0.0)))
 
         if (i + 1) % 5 == 0 or i == num_episodes - 1:
             logger.info(
@@ -175,6 +191,18 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
     dr_mean = float(np.mean(dr_list))
     rew_mean = float(np.mean(rew_list))
     steps_mean = float(np.mean(steps_list))
+    shares_mean = float(np.mean(shares_list))
+    unnecessary_shares_mean = float(np.mean(unnecessary_shares_list))
+    share_reward_mean = float(np.mean(share_reward_list))
+    # 每步奖励定义为 平均 episode 累计奖励 / 平均 episode 步数（与表中
+    # rew_mean、steps_mean 两列可直接相互核对），而不是逐集比值的平均。
+    reward_per_step_mean = float(rew_mean / steps_mean) if steps_mean > 0 else 0.0
+    action_fractions = {
+        "find": float(task_counts[0] / max(1, total_action_count)),
+        "treat": float(task_counts[1] / max(1, total_action_count)),
+        "share": float(task_counts[2] / max(1, total_action_count)),
+        "refill": float(task_counts[3] / max(1, total_action_count)),
+    }
 
     logger.info("=" * 60)
     logger.info(f"Evaluation Summary (n={num_episodes})")
@@ -189,6 +217,9 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
     result = {
         "checkpoint": str(checkpoint_path),
         "num_episodes": num_episodes,
+        "seed": seed,
+        "model_seed": model_seed,
+        "eval_episode_seeds": [seed, seed + num_episodes - 1],
         "num_agents": num_agents,
         "num_casualties": num_casualties,
         "max_steps": max_steps,
@@ -204,6 +235,11 @@ def evaluate(checkpoint_path: Path, num_episodes: int = 20, seed: int = 1000,
         "dr_mean": round(dr_mean, 4),
         "rew_mean": round(rew_mean, 2),
         "steps_mean": round(steps_mean, 1),
+        "reward_per_step_mean": round(reward_per_step_mean, 4),
+        "shares_mean": round(shares_mean, 2),
+        "unnecessary_shares_mean": round(unnecessary_shares_mean, 2),
+        "share_reward_mean": round(share_reward_mean, 2),
+        "action_fractions": {k: round(v, 4) for k, v in action_fractions.items()},
         "best_rr": round(max(rr_list), 4),
         "worst_rr": round(min(rr_list), 4),
     }
@@ -215,6 +251,8 @@ def main():
     p.add_argument("--checkpoint", type=str, required=True, help="checkpoint path")
     p.add_argument("--num_episodes", type=int, default=20)
     p.add_argument("--seed", type=int, default=1000)
+    p.add_argument("--model_seed", type=int, default=42,
+                   help="MARL 层随机种子（ε-greedy 评估的动作采样 RNG）")
     p.add_argument("--num_agents", type=int, default=15)
     p.add_argument("--num_casualties", type=int, default=50)
     p.add_argument("--max_steps", type=int, default=1200)
@@ -235,6 +273,7 @@ def main():
         checkpoint_path=Path(args.checkpoint),
         num_episodes=args.num_episodes,
         seed=args.seed,
+        model_seed=args.model_seed,
         num_agents=args.num_agents,
         num_casualties=args.num_casualties,
         max_steps=args.max_steps,

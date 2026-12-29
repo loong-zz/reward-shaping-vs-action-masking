@@ -121,6 +121,8 @@ class DisasterSim:
             "total_deaths": 0,
             "total_reports": 0,
             "total_shares": 0,
+            "total_unnecessary_shares": 0,
+            "total_share_reward": 0.0,
             "total_spoofing": 0,
         }
 
@@ -260,7 +262,9 @@ class DisasterSim:
         self.step_count = 0
         self.statistics = {
             "total_rescued": 0, "total_deaths": 0,
-            "total_reports": 0, "total_shares": 0, "total_spoofing": 0,
+            "total_reports": 0, "total_shares": 0,
+            "total_unnecessary_shares": 0, "total_share_reward": 0.0,
+            "total_spoofing": 0,
         }
         self.shared_info = {aid: set() for aid in range(self.num_agents)}
         self.obstacles = self._gen_obstacles()
@@ -464,11 +468,15 @@ class DisasterSim:
                         recipient_needs = other.inventory.get(kind, 0) == 0
                         agent.remove_resource(kind, 1)
                         other.add_resource(kind, 1)
+                        self.statistics["total_shares"] += 1
+                        if not recipient_needs:
+                            # 接收方已有该资源仍发生转移：用于诊断来回倒物资刷分
+                            self.statistics["total_unnecessary_shares"] += 1
                         if self.fix_share_reward and not recipient_needs:
                             pass  # 仍可转移，但不给奖励
                         else:
                             reward[aid] += REWARD_SHARE
-                        self.statistics["total_shares"] += 1
+                            self.statistics["total_share_reward"] += REWARD_SHARE
                         transferred = True
                         break   # 一次给 1 单位，避免震荡
                     if transferred:

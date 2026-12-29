@@ -1,0 +1,40 @@
+{
+  "checkpoint": "runs/train_v2_corrected_fdmon_s51/best.pt",
+  "num_episodes": 100,
+  "seed": 1000,
+  "model_seed": 42,
+  "eval_episode_seeds": [
+    1000,
+    1099
+  ],
+  "num_agents": 15,
+  "num_casualties": 50,
+  "max_steps": 1200,
+  "map_size": [
+    30,
+    30
+  ],
+  "disaster_severity": "medium",
+  "num_depots": 3,
+  "lambda_anchor": 0.75,
+  "fix_share_reward": false,
+  "eval_eps": 0.0,
+  "greedy": true,
+  "rr_mean": 0.8858,
+  "rr_std": 0.1758,
+  "dr_mean": 0.1142,
+  "rew_mean": 56.52,
+  "steps_mean": 275.2,
+  "reward_per_step_mean": 0.2054,
+  "shares_mean": 0.0,
+  "unnecessary_shares_mean": 0.0,
+  "share_reward_mean": 0.0,
+  "action_fractions": {
+    "find": 0.178,
+    "treat": 0.8125,
+    "share": 0.0,
+    "refill": 0.0095
+  },
+  "best_rr": 1.0,
+  "worst_rr": 0.36
+}

@@ -54,7 +54,7 @@ def test_buffer_add_stores_correct_values(buf):
     np.testing.assert_allclose(sample["obs"][0, 1], obs[1])
     np.testing.assert_allclose(sample["obs"][0, 2], obs[2])
     assert sample["actions"][0, 0] == actions[0]
-    assert sample["rewards"][0] == 5.0
+    assert sample["rewards"][0, 0] == 5.0
     assert sample["dones"][0] == 1.0
 
 
@@ -81,7 +81,7 @@ def test_buffer_sample_returns_correct_shape(buf):
     s = buf.sample(batch_size=8)
     assert s["obs"].shape == (8, 3, 5)
     assert s["actions"].shape == (8, 3)
-    assert s["rewards"].shape == (8,)
+    assert s["rewards"].shape == (8, 3)
     assert s["next_obs"].shape == (8, 3, 5)
     assert s["dones"].shape == (8,)
     assert s["agent_mask"].shape == (8, 3)

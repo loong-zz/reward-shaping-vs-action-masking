@@ -1,0 +1,30 @@
+{
+  "duplicate_exists": true,
+  "n_episodes_compared": 700,
+  "compared_fields": [
+    "buffer_size",
+    "death_rate",
+    "deaths",
+    "dominant_strategy",
+    "episode",
+    "eps",
+    "gini",
+    "lambda",
+    "lr",
+    "num_agents",
+    "num_casualties",
+    "p_balanced",
+    "p_efficient",
+    "p_fair",
+    "rescue_rate",
+    "rescued",
+    "reward_sum",
+    "steps"
+  ],
+  "ignored_fields": [
+    "elapsed_sec"
+  ],
+  "identical_algorithm_fields": true,
+  "first_differences": [],
+  "note": "elapsed_sec is wall-clock time and is excluded; all algorithm/trajectory fields are compared."
+}
