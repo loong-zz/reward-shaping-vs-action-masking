@@ -1,0 +1,48 @@
+{
+  "checkpoint": "runs_budget/budget_fdmon_s48/best.pt",
+  "num_episodes": 100,
+  "seed": 1000,
+  "eval_rng_seed": 42,
+  "run_seed": 48,
+  "eval_episode_seeds": [
+    1000,
+    1099
+  ],
+  "num_agents": 15,
+  "num_casualties": 50,
+  "max_steps": 1200,
+  "map_size": [
+    30,
+    30
+  ],
+  "disaster_severity": "medium",
+  "num_depots": 3,
+  "lambda_anchor": 0.75,
+  "fix_share_reward": false,
+  "use_action_mask": true,
+  "use_functional_mask": true,
+  "mask_mode": "fdm",
+  "use_dynamic_mask": true,
+  "algo": "qmix",
+  "checkpoint_episode": 510,
+  "eval_eps": 0.0,
+  "greedy": true,
+  "rr_mean": 0.8654,
+  "rr_std": 0.1937,
+  "dr_mean": 0.1346,
+  "rew_mean": 52.31,
+  "steps_mean": 303.3,
+  "reward_per_step_mean": 0.1725,
+  "shares_mean": 0.0,
+  "unnecessary_shares_mean": 0.0,
+  "share_reward_mean": 0.0,
+  "action_fractions": {
+    "find": 0.1333,
+    "treat": 0.8432,
+    "share": 0.0,
+    "refill": 0.0234
+  },
+  "best_rr": 1.0,
+  "worst_rr": 0.34,
+  "released_checkpoint": "analysis/models/budget_fdmon_s48/best.pt"
+}
