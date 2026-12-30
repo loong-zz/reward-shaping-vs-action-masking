@@ -1,0 +1,48 @@
+{
+  "checkpoint": "runs_budget2/budget_base_noshare_s47/best.pt",
+  "num_episodes": 100,
+  "seed": 1000,
+  "eval_rng_seed": 42,
+  "run_seed": 47,
+  "eval_episode_seeds": [
+    1000,
+    1099
+  ],
+  "num_agents": 15,
+  "num_casualties": 50,
+  "max_steps": 1200,
+  "map_size": [
+    30,
+    30
+  ],
+  "disaster_severity": "medium",
+  "num_depots": 3,
+  "lambda_anchor": 0.75,
+  "fix_share_reward": false,
+  "use_action_mask": true,
+  "use_functional_mask": false,
+  "mask_mode": "base_noshare",
+  "use_dynamic_mask": true,
+  "algo": "qmix",
+  "checkpoint_episode": 180,
+  "eval_eps": 0.05,
+  "greedy": false,
+  "rr_mean": 0.482,
+  "rr_std": 0.1389,
+  "dr_mean": 0.518,
+  "rew_mean": 3.99,
+  "steps_mean": 560.0,
+  "reward_per_step_mean": 0.0071,
+  "shares_mean": 0.0,
+  "unnecessary_shares_mean": 0.0,
+  "share_reward_mean": 0.0,
+  "action_fractions": {
+    "find": 0.3178,
+    "treat": 0.2526,
+    "share": 0.0,
+    "refill": 0.4295
+  },
+  "best_rr": 0.84,
+  "worst_rr": 0.1,
+  "released_checkpoint": "analysis/models/budget_base_noshare_s47/best.pt"
+}

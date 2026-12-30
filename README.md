@@ -9,11 +9,11 @@ This repository contains **no manuscript files**. It covers three protocols
 trained with the released code after the EGT reset-ordering fix: the main
 final-phase-only 200-episode comparison (25 reported models plus one duplicate
 seed-42 check), a 30-run mask component ablation (10 seeds each for
-`base_noshare`, `fdm_no_rescond`, `fdm_no_type`), and a 20-run fixed-budget
-comparison (10 seeds each for FDM on/off, 100,000 environment steps,
-checkpoints on a common 10,000-step grid). Per-run training logs and best
-checkpoints (76 `best.pt` files: 75 reported models plus the duplicate) are
-tracked in Git under `analysis/models/`.
+`base_noshare`, `fdm_no_rescond`, `fdm_no_type`), and a 50-run fixed-budget
+comparison (10 seeds each for FDM on/off and the three component arms, 100,000
+environment steps, checkpoints on a common 10,000-step grid). Per-run training
+logs and best checkpoints (106 `best.pt` files: 105 reported models plus the
+duplicate) are tracked in Git under `analysis/models/`.
 
 ## Layout
 
@@ -29,14 +29,14 @@ src/
     fairness.py       Gini coefficient used by the environment
 analysis/
   analyze.py          seed-level statistics and figures from analysis/data
-  data/reeval/        per-run evaluation JSON (greedy and eps-greedy; 150 files)
+  data/reeval/        per-run evaluation JSON (greedy and eps-greedy; 210 files)
   data/training_summary.json
   data/baseline_results.json
   data/determinism.json
   data/initial_weight_fingerprints.json   SHA-256 of initial Q/mixer weights by seed
   models/<run>/       best.pt, training.jsonl and run_meta.json for each run
   results/            generated corrected_stats.json
-  figures/            generated figures (main 3 plus component-ablation and fixed-budget)
+  figures/            generated figures (main 3 plus component-ablation, fixed-budget, fixed-budget component)
 ```
 
 ## Environment
@@ -85,9 +85,11 @@ Component ablations use `--mask_mode` (200 episodes, same protocol):
 Fixed-budget runs use `--max_env_steps 100000` and
 `--checkpoint_interval_steps 10000` (with `--num_episodes 1200` as an upper
 bound; training stops at the first episode boundary after 100,000 environment
-steps). Both FDM on (`--mask_mode fdm`) and FDM off (`--mask_mode base`) save
-checkpoints and update the EMA-best rule on the same 10,000-step grid, giving
-10 candidate checkpoints per run and nearly identical realized exposure.
+steps). FDM on (`--mask_mode fdm`), FDM off (`--mask_mode base`) and the three
+component arms (`--mask_mode base_noshare`, `fdm_no_rescond`, `fdm_no_type`)
+all save checkpoints and update the EMA-best rule on the same 10,000-step grid,
+giving 10 candidate checkpoints per run and nearly identical realized exposure
+(about 100.1–100.4k steps, 10.0–10.2k TD updates, ε = 0.05).
 
 Evaluate a checkpoint (greedy; ε-greedy adds `--no_greedy --eps 0.05`):
 
@@ -128,7 +130,7 @@ python analysis/analyze.py
 
 This writes `analysis/results/corrected_stats.json` (main cells and contrasts
 under `cells`/`contrasts`, supplementary cells and contrasts under
-`supp_cells`/`supp_runs` and prefixed `contrasts` keys) and five figures under
+`supp_cells`/`supp_runs` and prefixed `contrasts` keys) and six figures under
 `analysis/figures/`.
 
 ## Reported conditions
@@ -143,15 +145,18 @@ under `cells`/`contrasts`, supplementary cells and contrasts under
 | FDM w/o type alignment | 42–51 | `mask_mode=fdm_no_type` | 200 episodes | original |
 | FDM on, fixed budget | 42–51 | `mask_mode=fdm` | 100k env steps | original |
 | FDM off, fixed budget | 42–51 | `mask_mode=base` | 100k env steps | original |
+| base mask − SHARE, fixed budget | 42–51 | `mask_mode=base_noshare` | 100k env steps | original |
+| FDM w/o resource conditioning, fixed budget | 42–51 | `mask_mode=fdm_no_rescond` | 100k env steps | original |
+| FDM w/o type alignment, fixed budget | 42–51 | `mask_mode=fdm_no_type` | 100k env steps | original |
 | Duplicate FDM on seed 42 | 42 | `functional_mask=1` | 200 episodes | determinism check |
 
 All runs use the final curriculum phase (15 agents, 50 casualties, 30×30 grid,
 batch size 32, replay capacity 50,000, γ = 0.99), with paired run seeds and
 identical fresh initial weights for FDM on/off. In the 200-episode protocol
 episode length depends on the mask, so realized environment steps and gradient
-updates differ between FDM on and FDM off; the fixed-budget protocol removes
-this difference (about 100.1k vs 100.4k steps, 10.2k vs 10.0k TD updates, and
-ε ≈ 0.05 for both). `analysis/data/training_summary.json` records realized
+updates differ between conditions (and across the 200-episode component arms);
+the fixed-budget protocol removes this difference across all five arms (about
+100.1–100.4k steps, 10.0–10.2k TD updates, and ε = 0.05 for all). `analysis/data/training_summary.json` records realized
 exposure for every run. Earlier 700-episode curriculum runs (in which the
 network and buffer were reset at each agent-count phase switch, leaving only
 the last 200 episodes for the final model) are superseded and not used in any
@@ -187,7 +192,9 @@ reported statistic.
   the curriculum mode, effective phase definition and initialisation seed;
   evaluation JSON records the environment seed range, `eval_rng_seed`,
   `run_seed`, reward mode, process counts and the mask flags
-  (`use_action_mask`, `use_functional_mask`, `use_dynamic_mask`, `mask_mode`).
+  (`use_action_mask`, `use_functional_mask`, `use_dynamic_mask`; the 80
+  supplementary runs also record `mask_mode`, while the 25 main runs record the
+  equivalent `functional_mask`/`use_functional_mask` flags).
 - **Heuristic baselines:** `random` samples uniformly over all 12 actions with
   no mask and no EGT signal; `strict_treat` treats when resourced else refills
   (no SHARE); `fcfs` and `greedy` treat with probability 0.8 and SHARE with
@@ -207,20 +214,22 @@ reported statistic.
    episode budget: realized environment steps and gradient updates differ
    because episode length depends on the mask (about 3.4× more steps for FDM
    off).
-2. The fixed-budget protocol trains FDM on/off for 100,000 environment steps
-   (stopping at the next episode boundary), saves checkpoints and updates the
-   training-EMA best rule every 10,000 steps, and therefore matches realized
-   exposure closely while retaining the same paired seeds, fresh initialization
-   and evaluation protocol.
+2. The fixed-budget protocol trains FDM on/off and the three component arms
+   for 100,000 environment steps (stopping at the next episode boundary), saves
+   checkpoints and updates the training-EMA best rule every 10,000 steps, and
+   therefore matches realized exposure closely across all five arms while
+   retaining the same paired seeds, fresh initialization and evaluation
+   protocol.
 3. Earlier 700-episode curriculum runs are superseded: `train.py` rebuilt the
    network and buffer at the 5→8 and 8→15 agent phase switches, so their final
    model had effectively trained only on the last 200 episodes and did not
    share initial weights across masks.
 4. Remaining scope limits: no pure mask-free learned baseline, no second
    algorithm or simulator, n=10 seeds per condition (n=5 for SHARE-fix), and the
-   component variants are compared descriptively/with paired tests rather than
-   equivalence tests; no multiplicity correction is applied to the exploratory
-   component contrasts.
+   component variants are compared with paired tests rather than equivalence
+   tests; no multiplicity correction is applied to the exploratory component
+   contrasts. The type-gate arm (`fdm_no_type`) removes only the mask-level
+   gate; the environment still blocks DRONE treatment via `CAN_TREAT=False`.
 
 ## License
 

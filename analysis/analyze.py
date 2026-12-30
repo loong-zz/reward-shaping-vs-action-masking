@@ -53,6 +53,10 @@ SUPP_CELLS = {
     "fdm_no_type": [f"fdm_no_type_s{s}" for s in range(42, 52)],
     "budget_fdmon": [f"budget_fdmon_s{s}" for s in range(42, 52)],
     "budget_fdmoff": [f"budget_fdmoff_s{s}" for s in range(42, 52)],
+    # 第六轮补充：固定 100k 步预算下的组件臂
+    "budget_base_noshare": [f"budget_base_noshare_s{s}" for s in range(42, 52)],
+    "budget_fdm_no_rescond": [f"budget_fdm_no_rescond_s{s}" for s in range(42, 52)],
+    "budget_fdm_no_type": [f"budget_fdm_no_type_s{s}" for s in range(42, 52)],
 }
 
 
@@ -270,6 +274,10 @@ def main():
         ("fdm_no_rescond_vs_base_noshare", "fdm_no_rescond", "base_noshare"),
         ("fdm_no_type_vs_base_noshare", "fdm_no_type", "base_noshare"),
         ("budget_fdmon_vs_budget_fdmoff", "budget_fdmon", "budget_fdmoff"),
+        ("budget_base_noshare_vs_budget_fdmon", "budget_base_noshare", "budget_fdmon"),
+        ("budget_fdm_no_rescond_vs_budget_fdmon", "budget_fdm_no_rescond", "budget_fdmon"),
+        ("budget_fdm_no_type_vs_budget_fdmon", "budget_fdm_no_type", "budget_fdmon"),
+        ("budget_base_noshare_vs_budget_fdmoff", "budget_base_noshare", "budget_fdmoff"),
     ):
         add_contrast(name, a, b, protos=("greedy", "eps"))
 
@@ -406,6 +414,38 @@ def main():
                       b_colors, b_labels)
             fig.tight_layout()
             fig.savefig(FIG / "fig5_fixed_budget.png")
+            plt.close(fig)
+
+        comp_budget_cells = [
+            ("budget_fdmon", supp_runs.get("budget_fdmon", [])),
+            ("budget_base_noshare", supp_runs.get("budget_base_noshare", [])),
+            ("budget_fdm_no_rescond", supp_runs.get("budget_fdm_no_rescond", [])),
+            ("budget_fdm_no_type", supp_runs.get("budget_fdm_no_type", [])),
+            ("budget_fdmoff", supp_runs.get("budget_fdmoff", [])),
+        ]
+        comp_budget_cells = [(c, rs) for c, rs in comp_budget_cells if rs]
+        if len(comp_budget_cells) == 5:
+            cb_colors = {
+                "budget_fdmon": "#2b6cb0", "budget_fdmoff": "#c53030",
+                "budget_base_noshare": "#dd6b20", "budget_fdm_no_rescond": "#2f855a",
+                "budget_fdm_no_type": "#6b46c1",
+            }
+            cb_labels = {
+                "budget_fdmon": "FDM on",
+                "budget_fdmoff": "FDM off",
+                "budget_base_noshare": "base $-$ SHARE",
+                "budget_fdm_no_rescond": "FDM w/o\nresource cond.",
+                "budget_fdm_no_type": "FDM w/o\ntype align.",
+            }
+            fig, axes = plt.subplots(1, 3, figsize=(12.5, 3.8))
+            bar_panel(axes[0], comp_budget_cells, "rr", "Greedy rescue rate",
+                      cb_colors, cb_labels)
+            bar_panel(axes[1], comp_budget_cells, "rr", "ε-greedy rescue rate (ε=0.05)",
+                      cb_colors, cb_labels, proto="eps")
+            bar_panel(axes[2], comp_budget_cells, "rew", "Greedy evaluation reward",
+                      cb_colors, cb_labels)
+            fig.tight_layout()
+            fig.savefig(FIG / "fig6_fixed_budget_components.png")
             plt.close(fig)
 
     print("wrote", OUT / "corrected_stats.json")
